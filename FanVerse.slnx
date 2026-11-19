@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/FanVerse.Api/FanVerse.Api.csproj" />
+    <Project Path="src/FanVerse.Application/FanVerse.Application.csproj" />
+    <Project Path="src/FanVerse.Domain/FanVerse.Domain.csproj" />
+    <Project Path="src/FanVerse.Infrastructure/FanVerse.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/FanVerse.IntegrationTests/FanVerse.IntegrationTests.csproj" />
+  </Folder>
+</Solution>
