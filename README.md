@@ -1,0 +1,25 @@
+# FanVerse backend
+
+.NET 10 API with ASP.NET Core Identity and PostgreSQL. Identity services and table schema are defined; authentication endpoints have not been added yet.
+
+## Run locally with Docker
+
+1. Copy `.env.example` to `.env` and set a local `POSTGRES_PASSWORD`.
+2. Start Docker Desktop.
+3. Run `docker compose up --build` from the repository root when applying the Development migration is intended.
+
+The API listens on `http://localhost:8080`. PostgreSQL is available to the host on `localhost:5433`. On startup in Development, the API applies the included Entity Framework Core migration. The OpenAPI document is at `http://localhost:8080/openapi/v1.json`.
+
+The migration-at-startup behavior is existing uncommitted work. It conflicts with the proposed explicit-migration policy in `docs/architecture/DECISIONS.md` (ADR-003) and needs an owner decision before a runtime change or production use.
+
+To run the API outside Docker, provide `ConnectionStrings__DefaultConnection` as an environment variable and run `dotnet run --project src/FanVerse.Api`. For example, the connection string should point to `localhost:5433` when using the database from Compose. Development startup still requires a reachable PostgreSQL server.
+
+## Verify
+
+Run `dotnet test FanVerse.slnx` to build the solution and check the Identity schema and migration metadata. This test does not start PostgreSQL. Full startup verification requires an authorized migration operation because Development startup calls `Database.MigrateAsync()`.
+
+## Development workflow
+
+Read [AGENTS.md](AGENTS.md) for repository guidance and [the verified baseline](docs/architecture/BASELINE.md) for the inspected local state. The supplied draft SRS is indexed in [traceability](docs/requirements/TRACEABILITY.md); confirm exact wording in the PDF and record approvals separately. For a feature, use the proportional [Codex workflow](docs/workflows/CODEX.md) and [spec templates](docs/templates/spec.md) to connect requirement IDs, acceptance criteria, plans, tests and verification evidence. High-risk authentication, authorization, migration and privacy work needs a human-approved spec and plan before runtime implementation.
+
+Run `powershell -ExecutionPolicy Bypass -File scripts/verify.ps1` on Windows or `bash scripts/verify.sh` with Bash for local restore, build, tests, formatting, dependency audit and whitespace checks. [CI](.github/workflows/ci.yml) adds a checked-out-file secret scan. The [cloud setup guide](docs/setup/CODEX_CLOUD.md) describes its optional environment script and missing-service assumptions; a cloud checkout does not inherit local uncommitted files or PostgreSQL.

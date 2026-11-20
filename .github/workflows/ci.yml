@@ -1,0 +1,55 @@
+name: Backend CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  dotnet:
+    name: Build, test, format, NuGet audit (.NET 10)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7 (GitHub tag resolved 2026-11-20)
+      - name: Setup .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6 (GitHub tag resolved 2026-11-20)
+        with:
+          global-json-file: global.json
+      - name: Restore repo-local EF CLI (version pinned)
+        run: dotnet tool restore
+      - name: Verify EF CLI
+        run: dotnet tool run dotnet-ef -- --version
+      - name: Restore (NuGetAudit; high/critical + feed errors fail)
+        run: dotnet restore FanVerse.slnx
+      - name: Build
+        run: dotnet build FanVerse.slnx --configuration Release --no-restore
+      - name: Test
+        run: dotnet test FanVerse.slnx --configuration Release --no-build
+      - name: Verify C# whitespace formatting
+        run: dotnet format whitespace FanVerse.slnx --verify-no-changes --no-restore
+      - name: Report direct and transitive package vulnerabilities (informational; restore is the gate)
+        run: dotnet package list --project FanVerse.slnx --vulnerable --include-transitive --no-restore
+
+  secrets:
+    name: Scan checked-out repository for secrets
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7 (GitHub tag resolved 2026-11-20)
+      - name: Trivy secret scan (filesystem)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0 (signed release tag peeled to commit)
+        with:
+          scan-type: 'fs'
+          scan-ref: '.'
+          scanners: 'secret'
+          exit-code: '1'
+          format: 'table'
+
+# This workflow does not exercise real PostgreSQL integration tests, review DB migrations,
+# scan Git history, or certify production readiness. See docs/quality/CI_SECURITY.md.

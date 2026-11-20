@@ -1,0 +1,1195 @@
+FanVerse Software Requirements
+Specification
+SRS v1.0 | Complete Product Scope & 61-Day Commercial MVP | 22 October 2026
+
+Status: DRAFT FOR BUSINESS / ENGINEERING SIGN-OFF. Requirements tagged proposed are specifications, not
+claims of completed development, signed partners, or official tournament status.
+
+Owner: Product Manager / Tech Lead (user). Stakeholders: Business Manager, Flutter team (2 including TL),
+Backend (1), Frontend (1), UX/UI (1).
+
+
+
+Document control
+ Field                                                       Value
+ Document ID                                                 FV-SRS-001
+ Version                                                     1.0 Draft
+ Baseline target                                             21 December 2026 — web release + mobile beta
+                                                             distribution subject to store approvals
+ Source                                                      Original six-page FanVerse concept document +
+                                                             confirmed conversation priorities
+ Change management                                           Each requirement change receives CR ID, impact
+                                                             analysis and approver sign-off
+ Interpretation                                              S0 full platform; M0 proposed commercial MVP; M1
+                                                             conditional stretch; L later
+
+
+
+
+1. Purpose, background and scope
+FanVerse integrates fan services, smart assistance, sports tourism, volunteer management, loyalty, organizer
+analytics and advertising/sponsors into one sports event ecosystem. Original concept lists fan passport, AI
+multilingual assistant, accommodation, mobility, tours, rewards, community, volunteer coordination and
+sponsor/organizer functions. The original concept does not include implementable UI schemas, API contracts,
+contractual booking/provider terms, payment licenses or measured business results: these sections are proposed
+engineering elaborations.
+
+Commercial MVP must provide a real, usable fan journey, tourism offer discovery and approved outbound
+referral tracking, a basic sponsored advertising placement, volunteer registration and shift visibility, organizer
+content console, fan passport and a simple validated points challenge. The feature set is aggressive for a five-
+person team over 61 calendar days. Commercial availability of offers and ads depends on a partner supplying
+authorized content. No internal paid booking or official ticket issuance before contracts and legal analysis.
+
+
+
+2. Users, personas and access boundaries
+ Role                                     Core access                           Forbidden by default
+ Guest                                    Browse public published events,       No private profile or analytics
+                                          offers, sponsors
+
+
+                                        FanVerse SRS v2.0 | Engineering draft | 1
+ Fan                                     Profile, favorites, passport,           Other fan private data and admin
+                                         challenges, offers, ad viewing
+ Volunteer                               Apply for shift, see assigned           Approve self / access others’
+                                         shifts/status                           applications
+ Organizer Editor                        Manage own organization event           Other organization records,
+                                         drafts                                  financial admin
+ Organizer Manager                       Publish event; review volunteers;       Sponsor account data from other
+                                         aggregate metrics                       organization
+ Sponsor Manager                         Own campaigns/creatives, own            Other sponsor campaigns or fan PII
+                                         aggregate reports
+ Platform Admin                          Tenant governance, audit and            Access to payment secrets/raw PII
+                                         moderation                              without documented privilege
+
+
+
+
+3. Release identification and priorities
+ Classification                          Meaning                                 Release rule
+ M0 / Must                               Required for Dec 21 commercial          Must meet acceptance and security,
+                                         MVP                                     or launch decision is No-Go
+ M1 / Stretch                            Only if capacity and legal/vendor       Can be disabled via feature flag
+                                         dependencies clear
+ L / Later                               Full product target after MVP           Tracked requirements, not release
+                                                                                 commitments
+ Source / Proposed                       Original concept versus added           Source provenance maintained in
+                                         implementation detail                   backlog
+
+
+
+
+4. Business requirements (BR)
+BR-01 | Market validation: Document fan and B2B pain points and willingness to pilot.
+
+BR-02 | B2B2C commercial model: Fan use grows organizer, sponsor and partner demand.
+
+BR-03 | Tourism monetization: Track attributable outbound referrals under partner contracts.
+
+BR-04 | Advertising monetization: Sell/manage approved sponsorship placements and measure eligible
+reach/clicks.
+
+BR-05 | Organizer operations: Reduce organizer content/volunteer coordination effort.
+
+BR-06 | Fan retention: Encourage repeat use through trusted content, passport and challenges.
+
+BR-07 | Data/content rights: Publish only licensed or owned sports, travel, ad and branding assets.
+
+BR-08 | Volunteer coordination: Enable recruitment, assignments and attendance verification.
+
+BR-09 | Enterprise sales: Support tenant-specific access and future SaaS subscription contracts.
+
+BR-10 | Tourism & ticket partners: Keep referrals distinct from reservation/ticket fulfillment liability.
+
+BR-11 | Compliance: Adhere to applicable privacy, advertising, travel and payment rules.
+
+BR-12 | Analytics: Define event taxonomy, consent, KPI semantics and attribution.
+
+BR-13 | Multiple sports/events: Not hardcode AFC tournament; support other competitions and events.
+
+BR-14 | Investability: Track usage, trials, costs, retention, commercial evidence and contracts.
+
+BR-15 | Reliability: Operate during spikes around events with recoverability and customer support.
+
+                                      FanVerse SRS v2.0 | Engineering draft | 2
+BR-16 | Localization: Start Arabic/English; plan additional languages based on demand.
+
+BR-17 | User safety: Moderation and abuse reporting in social/volunteer flows.
+
+BR-18 | Transparent commerce: Disclose external provider, sponsored nature, and actual booking status.
+
+
+
+5. Functional requirements normative statements
+Each FR has a stable ID; “shall” indicates a testable system obligation. Priority M0/M1/L is a planning
+recommendation, subject to business sign-off. Acceptance is abbreviated to a concrete verification condition. Each
+applicable FR must additionally pass accessibility, permission, error/loading/empty state and analytics checks as
+defined in Section 6.
+
+
+5.1 Identity, Profiles and Authorization
+FR-IAM-01 [M0] System shall provide secure user registration/sign-in via an OIDC-compliant provider.
+
+  Verify: User can sign in and API rejects missing/invalid token.
+
+FR-IAM-02 [M0] User shall select role/fan interests, preferred team and interface language.
+
+  Verify: Preference persists across sessions and devices.
+
+FR-IAM-03 [M0] Platform shall enforce RBAC and organization scope on the server for every protected operation.
+
+  Verify: Cross-role and cross-tenant tests return 403/404 without information leakage.
+
+FR-IAM-04 [M0] User shall be able to view and update permitted profile fields.
+
+  Verify: Another user cannot alter or read private profile.
+
+FR-IAM-05 [M0] System shall record policy/marketing consent separately with timestamp and version.
+
+  Verify: Optional marketing refusal does not block core access.
+
+FR-IAM-06 [M0] System shall support support-assisted or self-service deletion/export workflow according to
+approved policy.
+
+  Verify: Request is logged and process is demonstrable.
+
+FR-IAM-07 [L] Organization administrator shall invite, suspend and revoke team members.
+
+  Verify: Revoked users lose protected access promptly.
+
+FR-IAM-08 [L] Support multiple identity providers and MFA for privileged accounts.
+
+  Verify: Enabled tenant can enforce MFA and audit changes.
+
+
+5.2 Sports, Competitions and Venues
+FR-SPORT-01 [M0] System shall display competitions, seasons and participating teams from an authorized data
+source.
+
+  Verify: Competition/teams can be loaded with source and update timestamp.
+
+FR-SPORT-02 [M0] System shall show match fixtures filtered by date and preferred team.
+
+  Verify: Match timezone displays correctly for user locale.
+
+FR-SPORT-03 [M0] Match detail shall include teams, kickoff, status and venue if available.
+
+  Verify: Unavailable fields are clearly marked rather than guessed.
+
+FR-SPORT-04 [M0] Venue detail shall show city, address/location and external map link.
+
+  Verify: Location opens valid approved map destination.
+
+FR-SPORT-05 [M0] Authorized organizers shall create/edit/publish owned events.
+
+                                     FanVerse SRS v2.0 | Engineering draft | 3
+  Verify: Draft never appears in public API; publish creates audit entry.
+
+FR-SPORT-06 [M0] Event lists shall filter by city/date/type and show published details.
+
+  Verify: Out-of-date/unpublished items do not appear in public list.
+
+FR-SPORT-07 [M0] Source freshness and correction metadata shall accompany imported content.
+
+  Verify: Admin can identify last sync and correct erroneous record.
+
+FR-SPORT-08 [L] Live scores and richer statistics shall use licensed provider updates.
+
+  Verify: Updates obey provider SLA and fallback to stale label.
+
+FR-SPORT-09 [L] Support additional tournament types and sports without code-specific IDs.
+
+  Verify: New competition can be created by authorized admin.
+
+
+5.3 Fan Passport and Rewards
+FR-FAN-01 [M0] Each registered fan shall have one non-governmental digital fan passport.
+
+  Verify: Passport is accessible only by owner/authorized admin and clearly unofficial.
+
+FR-FAN-02 [M0] Passport shall list basic achievements and points balance from immutable transaction ledger.
+
+  Verify: Displayed balance equals sum of valid ledger entries.
+
+FR-FAN-03 [M0] Admin shall configure at least one server-verifiable challenge and its reward value.
+
+  Verify: New challenge can be published without mobile app update.
+
+FR-FAN-04 [M0] Completion API shall prevent duplicate grants via unique idempotency rule.
+
+  Verify: Concurrent retries never yield two rewards for same evidence.
+
+FR-FAN-05 [M0] Fan shall see earned points and chronological ledger entries.
+
+  Verify: Every credit/debit has reason, source, timestamp.
+
+FR-FAN-06 [M1] System may provide coupon redemption with authorized partner inventory.
+
+  Verify: Coupon cannot be redeemed twice or exceed stock.
+
+FR-FAN-07 [L] Passport shall integrate externally verified visits/tickets when authorized.
+
+  Verify: No presence is asserted without trusted attendance proof.
+
+FR-FAN-08 [L] System shall support points expiry, reversals, reward stock and partner settlement.
+
+  Verify: Balances remain reconciled across reversal/refund.
+
+
+5.4 Tourism, Travel and Partner Referral
+FR-TRAVEL-01 [M0] Fan shall browse destination guides and categorized accommodation, transport and tours
+offers.
+
+  Verify: Only valid published authorized items are shown.
+
+FR-TRAVEL-02 [M0] Fan shall filter offers by city, category and availability period if data exist.
+
+  Verify: Unknown price/availability is not displayed as guaranteed.
+
+FR-TRAVEL-03 [M0] Offer detail shall disclose provider, conditions, expiry and external booking responsibility.
+
+  Verify: User sees clear external-provider disclosure before referral.
+
+FR-TRAVEL-04 [M0] Approved booking action shall redirect only to allowlisted partner destinations.
+
+  Verify: Open redirect and invalid scheme attempts are rejected.
+
+FR-TRAVEL-05 [M0] Referral clicks shall be logged with campaign/offer ID and consent-aware attribution.
+
+
+                                     FanVerse SRS v2.0 | Engineering draft | 4
+  Verify: Test click generates one eligible reportable event.
+
+FR-TRAVEL-06 [M0] Admin shall manage partner offer draft, approval, publishing and expiry.
+
+  Verify: Expired/revoked offers disappear from public feed.
+
+FR-TRAVEL-07 [M1] Partner conversion callbacks may reconcile confirmed bookings if supported by contract.
+
+  Verify: Only signed/verified postbacks change conversions.
+
+FR-TRAVEL-08 [L] Platform shall support live price/room search through contracted APIs.
+
+  Verify: Availability returns provider quote and expiry.
+
+FR-TRAVEL-09 [L] In-app reservation state shall reconcile booking changes, cancellations and refunds.
+
+  Verify: Payment and booking status cannot contradict provider record.
+
+FR-TRAVEL-10 [L] Transport, guided tours, family programs and VIP itineraries shall have partner-specific
+schemas.
+
+  Verify: Cross-provider offers can be compared without fabricated fields.
+
+
+5.5 Sponsors, Advertising and Campaigns
+FR-ADS-01 [M0] Admin shall create sponsor and advertising campaign with title, approved creative, CTA,
+start/end, placement.
+
+  Verify: Only approved campaigns within valid schedule render.
+
+FR-ADS-02 [M0] App and fan web shall show a limited sponsored placement with clear advertisement labeling.
+
+  Verify: Ad visibly identified as sponsored; never masquerades as organizer notice.
+
+FR-ADS-03 [M0] System shall track eligible impression and click events with anti-duplication guardrails.
+
+  Verify: Counts do not increment uncontrollably on repeated screen rebuild.
+
+FR-ADS-04 [M0] Sponsor manager shall access only aggregate performance data for owned campaign.
+
+  Verify: Access to other sponsor or identifiable users denied.
+
+FR-ADS-05 [M0] Admin shall pause/unpublish a campaign immediately.
+
+  Verify: Paused creative stops serving on next eligible request.
+
+FR-ADS-06 [M1] Sponsor may submit creative for organizer approval through portal.
+
+  Verify: Draft→Review→Approved/Rejected states audited.
+
+FR-ADS-07 [L] Campaign targeting shall use consent-based, non-sensitive segments with frequency capping.
+
+  Verify: User opt-out affects serving and analytics as legally required.
+
+FR-ADS-08 [L] Billing/reporting shall reconcile campaign delivery against contract obligations.
+
+  Verify: Invoice backed by approved deliverables and reporting window.
+
+FR-ADS-09 [L] Attribution models shall separate view, click, conversion and booking data.
+
+  Verify: Reports do not treat clicks as confirmed sales.
+
+
+5.6 Volunteer Operations
+FR-VOL-01 [M0] Fan may apply to an open volunteer role with necessary fields and eligibility disclosures.
+
+  Verify: Application gets unique ID, status and confirmation.
+
+FR-VOL-02 [M0] Organizer shall review, approve or reject applications for own organization.
+
+  Verify: Every status change is audited and applicant can see result.
+
+FR-VOL-03 [M0] Organizer shall create volunteer shifts and assign approved volunteers.
+                                     FanVerse SRS v2.0 | Engineering draft | 5
+  Verify: Assigned volunteer sees correct shift and location.
+
+FR-VOL-04 [M0] Volunteer shall view shifts, status and organizer instructions.
+
+  Verify: No access to another volunteer’s private details.
+
+FR-VOL-05 [M1] Volunteer attendance may be checked in via controlled QR/organizer confirmation.
+
+  Verify: Self-check-in cannot falsely validate attendance.
+
+FR-VOL-06 [L] Organizer shall score participation and issue verified certificates.
+
+  Verify: Certificate references approved shift and completed service.
+
+FR-VOL-07 [L] Support conflict checks, capacity quotas, waitlists and reminders.
+
+  Verify: Overlapping shifts produce conflict and no overbooking.
+
+
+5.7 Organizer / Admin Operations
+FR-ORG-01 [M0] Platform admin shall set up one pilot organization with designated staff roles.
+
+  Verify: Org scope controls content, applications and reporting.
+
+FR-ORG-02 [M0] Organizer shall use dashboard to manage events, venues and associated content.
+
+  Verify: Publish changes are visible publicly after approval.
+
+FR-ORG-03 [M0] Organizer shall view volunteer applications and assignments in bounded permissions.
+
+  Verify: Organizer of A cannot retrieve organization B records.
+
+FR-ORG-04 [M0] Admin shall approve tourism offers and sponsored placements.
+
+  Verify: Approval actor/time/content version preserved.
+
+FR-ORG-05 [M0] Dashboard shall show aggregate basic activity counts and data freshness.
+
+  Verify: Counts tied to documented events and reporting windows.
+
+FR-ORG-06 [M0] Admin actions shall be captured in immutable audit trail with actor/time/object/change.
+
+  Verify: Authorized audit query reproduces publish/revoke actions.
+
+FR-ORG-07 [L] Multi-tenant organization self-onboarding shall support plans, quotas and billing.
+
+  Verify: No cross-tenant data access after onboarding.
+
+FR-ORG-08 [L] Operational dashboards may show attendance/occupancy where verified data exist.
+
+  Verify: Unverified estimates are labeled and sources described.
+
+
+5.8 Communication, Content and Support
+FR-COM-01 [M0] Platform shall render Arabic RTL and English LTR on core channels.
+
+  Verify: Localization smoke-test passes key screens.
+
+FR-COM-02 [M0] Platform shall provide user-visible loading, empty, error and offline-safe states.
+
+  Verify: No unhandled screen crash on 4xx/5xx/timeouts.
+
+FR-COM-03 [M1] Fan/volunteer shall subscribe to optional push alerts and edit preferences.
+
+  Verify: Declined system permission never blocks essential features.
+
+FR-COM-04 [M0] Platform shall display policy and partner disclaimers clearly.
+
+  Verify: Tourism and advertising disclosures shown in tested flows.
+
+FR-COM-05 [L] Support requests shall have ticket status, priority, assignment and history.
+
+  Verify: Users see own tickets; staff see assigned scope.
+
+                                     FanVerse SRS v2.0 | Engineering draft | 6
+FR-COM-06 [L] Email/SMS/push templates shall support localization and retries.
+
+  Verify: Failed delivery is recorded; retries limited.
+
+
+5.9 AI Concierge and Localization Expansion
+FR-AI-01 [L] AI assistant shall answer event, venue, travel and transport questions from approved knowledge.
+
+  Verify: Every operational answer identifies source/freshness or uncertainty.
+
+FR-AI-02 [L] Assistant shall avoid inventing booking availability and official privileges.
+
+  Verify: Missing real-time data leads to explicit unavailability.
+
+FR-AI-03 [L] Assistant shall provide translation with language-quality validation.
+
+  Verify: Supported locale list is explicit and fallback tested.
+
+FR-AI-04 [L] Assistant shall control prompt injection, PII exposure, model usage and costs.
+
+  Verify: Red-team cases, budget throttles and logs assessed.
+
+FR-AI-05 [L] Supported Asian fan languages shall be prioritized from validated demand.
+
+  Verify: Each new language passes native review and UI regression.
+
+
+5.10 Community and Social
+FR-SOC-01 [L] Fans may create/join groups according to moderation policy.
+
+  Verify: Unauthorized visibility and blocked user restrictions work.
+
+FR-SOC-02 [L] Fans may post approved photos, plan trips and share events.
+
+  Verify: Upload rights/size checks and report controls work.
+
+FR-SOC-03 [L] Users shall report abuse; moderators shall triage, hide and appeal.
+
+  Verify: SLA policy, report history and appeal audit visible.
+
+FR-SOC-04 [L] Private messaging shall have opt-outs, blocking and child-safety controls.
+
+  Verify: Blocked account cannot message recipient.
+
+
+5.11 Commerce, Payments and Enterprise
+FR-BILL-01 [L] Organizer shall choose entitlement plan with bounded seats/features.
+
+  Verify: Unpaid/expired tenant loses paid entitlement without loss of owned data.
+
+FR-BILL-02 [L] Invoices and payment states shall reconcile licensed payment provider records.
+
+  Verify: Duplicate webhook cannot double-credit a payment.
+
+FR-BILL-03 [L] Refund/cancellation obligations shall follow partner agreements and consumer rules.
+
+  Verify: Responsibility and audit trail are explicit.
+
+FR-BILL-04 [L] White-label settings shall configure branding, domains and permissions per tenant.
+
+  Verify: Tenant brand cannot affect other tenant UI.
+
+FR-BILL-05 [L] Admin may export aggregated/anonymized reports subject to policies.
+
+  Verify: Small-group deanonymization thresholds enforced.
+
+
+
+6. Nonfunctional requirements (NFR)
+NFR-01 | Availability: Target 99.5% monthly for public MVP API once defined hosting SLA is funded.
+
+
+                                      FanVerse SRS v2.0 | Engineering draft | 7
+NFR-02 | Latency: Target p95 <500ms for own API cached reads at a documented test load; vendor calls measured
+separately.
+
+NFR-03 | Security: TLS in transit; secrets manager; dependency scanning; OWASP ASVS based verification.
+
+NFR-04 | Authorization: Deny by default; role and tenant scope on server; no reliance on hidden Flutter widgets.
+
+NFR-05 | Privacy: Data minimization, notice, consent/version, retention, deletion/export processes, appropriate
+Saudi PDPL analysis.
+
+NFR-06 | Localization: Arabic/English, RTL/LTR, date/currency, time zones, long text and fallback fonts.
+
+NFR-07 | Accessibility: WCAG 2.2 AA as a product target for core paths; screen reader and focus testing.
+
+NFR-08 | Recovery: Daily backups minimum, documented RPO/RTO to be agreed; staging restoration drill before
+launch.
+
+NFR-09 | Auditability: Tamper-evident admin and money/points changes with actor and timestamp.
+
+NFR-10 | Observability: Request IDs, error logs without raw PII, traces/metrics, crash reporting, alert threshold.
+
+NFR-11 | Performance testing: Capacity baseline at documented concurrent users, representative devices/network.
+
+NFR-12 | Maintainability: Modular monolith, API-first, migration discipline, lint, code reviews and automated CI.
+
+NFR-13 | Compatibility: Current supported Android/iOS target decided before implementation; responsive
+evergreen browsers.
+
+NFR-14 | Resilience: Timeout/retry/backoff on provider calls, stale-data labels and graceful degradation.
+
+NFR-15 | Disaster response: Runbook for vendor outage, security incident, restore and on-call escalation.
+
+NFR-16 | Release controls: Separate dev/staging/prod; protected branches; migration rollback analysis; feature
+flags for risky modules.
+
+NFR-17 | Content provenance: Sports data, travel offers, ad creatives and partner rights logged and time-bounded.
+
+NFR-18 | Fraud defense: Unique keys/rate limits/server checks for reward grants and ad/click analytics.
+
+NFR-19 | Scalability: Load test around event traffic; queues/cache introduced only for proven workload.
+
+NFR-20 | Support: Help/contact and incident triage channels available at commercial beta; policy owner named.
+
+
+
+7. Domain model and data dictionary
+ Domain                                 Entities                               Key invariants
+ Identity                               users, profiles, consent_records,      OIDC subject unique, consent
+                                        roles, organization_memberships        version
+ Sports                                 competitions, seasons, teams,          match source+external ID, UTC
+                                        matches, venues, events                kickoff, publish status
+ Fan loyalty                            passports, challenges, completions,    unique challenge completion,
+                                        point_transactions                     ledger never silently rewritten
+ Travel                                 partners, tourism_offers,              offer status/expiry, allowlisted
+                                        referral_events, conversion_reports    partner redirect
+ Ads                                    sponsors, campaigns, creatives,        approved creatives, campaign
+                                        placements, impression_events,         window, aggregate reporting
+                                        click_events
+ Volunteers                             applications, shifts, assignments,     status FSM, org scope, verified
+                                        checkins, certificates                 attendance
+ Governance                             audit_logs, notifications,             tenant scope, actor, retention
+                                        support_tickets,
+
+                                     FanVerse SRS v2.0 | Engineering draft | 8
+                                        integration_credentials                  policy
+ Commerce                               subscriptions, invoices,                 L only: transaction idempotency
+                                        payment_events, booking_orders           and provider reconciliation
+
+
+
+
+8. Business rules and state transitions
+   Campaign: Draft → In Review → Approved → Active → Paused/Expired/Archived; no unauthorized direct
+    Draft→Active.
+   Event: Draft → Published → Cancelled/Archived; public API shows only permitted published status.
+   Volunteer application: Submitted → Under Review → Approved/Rejected → Assigned → Completed; manager
+    approval required.
+   Tourism offer: Draft → Approved → Published → Expired/Disabled; redirect allowed only while active.
+   Challenge: Draft → Active → Ended; every qualifying action validated by server; one ledger credit per
+    permitted completion.
+   Referral: click ≠ booking ≠ paid commission; only partner verification can establish confirmed conversion.
+   Ticket: Fan Passport is not official entry accreditation. No issuance/validation without signed official
+    integration.
+
+
+
+9. Reference API inventory (proposed; machine-readable
+OpenAPI pending)
+ Endpoint                                                   Function
+ GET /v1/me                                                 Fan profile
+ PATCH /v1/me                                               Update own profile
+ GET /v1/matches                                            Public fixture filters
+ GET /v1/events                                             Published events
+ POST /v1/organizer/events                                  Organizer draft
+ POST /v1/organizer/events/{id}/publish                     Publish event
+ GET /v1/passports/me                                       Own passport
+ GET /v1/challenges                                         Active challenges
+ POST /v1/challenges/{id}/complete                          Server-validated reward
+ GET /v1/rewards/ledger                                     Own ledger
+ GET /v1/tourism/offers                                     Approved offers
+ GET /v1/tourism/offers/{id}                                Offer detail
+ POST /v1/tourism/offers/{id}/referral                      Tracked external redirect
+ GET /v1/ads/placements/{slot}                              Approved ad creative
+ POST /v1/ads/events                                        Eligible impression/click telemetry
+ POST /v1/admin/campaigns                                   Create campaign
+ GET /v1/sponsor/campaigns/{id}/summary                     Own aggregate performance
+ POST /v1/volunteer/applications                            Apply
+ GET /v1/volunteer/shifts                                   Assigned shifts
+ POST                                                       Approve/reject
+ /v1/organizer/volunteer-applications/{id}/review
+
+
+                                     FanVerse SRS v2.0 | Engineering draft | 9
+ GET /v1/admin/audit                                         Authorized audit records
+Every endpoint requires: OpenAPI request/response schema, permission policy, input validation, localized error
+code, pagination if lists, rate limits, test cases and analytics. External booking and payment partner APIs are not
+claimed to exist yet.
+
+
+
+10. Use cases and test scenarios
+ ID                                      Test journey                           Requirements
+ UC-01                                   Fan registration → choose team →       IAM-01; IAM-02; SPORT-02
+                                         view fixtures
+ UC-02                                   Browse authorized event and map        SPORT-05; SPORT-06; SPORT-04
+ UC-03                                   Browse hotel offer → partner           TRAVEL-01 through 06
+                                         redirect → eligible referral
+ UC-04                                   Organizer creates event draft →        ORG-02; SPORT-05; ORG-06
+                                         publish
+ UC-05                                   Sponsor campaign create →              ADS-01 through 05
+                                         approval → display → report
+ UC-06                                   Volunteer apply → organizer            VOL-01 through 04
+                                         review → shift assignment
+ UC-07                                   Fan completes challenge twice          FAN-03 through 05
+                                         (only 1 reward)
+ UC-08                                   Unauthorized cross-org API call        IAM-03; ORG-03
+                                         denied
+ UC-09                                   Ad pause removes creative              ADS-05
+ UC-10                                   External partner unavailable           TRAVEL-03; NFR-14
+                                         shows graceful error
+ UC-11                                   Privacy marketing opt-out keeps        IAM-05; NFR-05
+                                         core journeys
+ UC-12                                   Release restore/rollback drill         NFR-08; NFR-16
+
+
+
+
+11. Release acceptance: 21 December commercial beta
+     No known critical security or privacy issue; no P0/P1 blocking defect.
+     P0 user journeys on real mobile devices and fan/admin web pass.
+     At least one authorized tourism referral flow and one explicitly sponsored approved campaign flow work with
+      telemetry.
+     A real partner contract/permission is prerequisite to commercial publication; sandbox/demo content must be
+      labeled honestly.
+     Volunteer application and simple shift assignment are proven for pilot organization.
+     Points idempotency and role/tenant isolation verified with automated tests.
+     Arabic/English core journeys, monitoring, backups and recovery drill completed.
+     Consent/terms/contact, content licensing and partner disclosures approved.
+     Business owner and Tech Lead jointly record Go/No-Go; official store approvals may lag.
+
+
+
+
+                                      FanVerse SRS v2.0 | Engineering draft | 10
+12. Eight-week implementation trace
+ Sprint                                  Date                                    Requirements / deliverable
+ Sprint 0                                21–27 Oct                               Business sign-off, data rights, UX,
+                                                                                 ERD, OpenAPI skeleton, repos/CI
+ Sprint 1                                28 Oct–10 Nov                           IAM, sports/events, Flutter+Web
+                                                                                 shells, organizer CRUD
+ Sprint 2                                11–24 Nov                               Travel referrals, ads campaigns,
+                                                                                 passport/rewards, sponsor
+                                                                                 summary
+ Sprint 3                                25 Nov–8 Dec                            Volunteer journey, analytics, UAT,
+                                                                                 E2E, localization, security
+ Sprint 4                                9–15 Dec                                Release candidate, performance,
+                                                                                 defect closure, mobile distribution
+ Buffer                                  16–21 Dec                               Go/No-Go, web release, limited
+                                                                                 mobile beta, monitoring
+
+
+
+
+13. Post-MVP roadmap
+ Period                                                      Target modules
+ Jan–Feb 2027                                                Volunteer certificates, QR checks, richer sponsor
+                                                             reporting/redemption
+ Mar–Apr 2027                                                Fan community, moderation, group travel/social
+                                                             features
+ May–Jul 2027                                                AI assistant with source grounding, more languages,
+                                                             provider travel booking integrations
+ Aug–Oct 2027                                                Commercial billing, ticket integration with licensed
+                                                             partners, settlement
+ Late 2027+                                                  White label, advanced multi-tenancy, crowd analytics
+                                                             only with verified data, enterprise SLA
+
+
+
+
+14. Risks, dependencies and unresolved decisions
+   Confirm legal entity/jurisdiction and who is controller/processor of personal data.
+   Sign/verify permission for competition data, team assets, travel offers and advertising creatives.
+   Identify tourism partner, commission terms, referral confirmation and reporting format.
+   Confirm sponsor creative approval, ad label, permitted targeting and billing owner.
+   Clarify volunteer eligibility, age policy, documents collected and organizer liability.
+   Confirm mobile distribution target (public store vs external beta) and developer accounts.
+   Approve event city, launch pilot organizer, initial offers, translations and analytics baseline.
+   Define RPO/RTO, hosting region and retention/privacy requirements with counsel.
+   Estimate available team hours accurately: Tech Lead also PM/mobile so not 100% mobile capacity.
+   Resolve whether optional AI FAQ or notifications can fit only after P0 quality gate.
+
+
+
+15. Glossary
+ Term                                                        Meaning
+                                     FanVerse SRS v2.0 | Engineering draft | 11
+ SRS                                                       Software Requirements Specification: testable
+                                                           obligations
+ BRD                                                       Business Requirements Document: commercial
+                                                           problems and outcomes
+ PRD                                                       Product Requirements Document: user-visible
+                                                           experience and scope
+ FR/NFR                                                    Functional / Nonfunctional Requirements
+ RBAC                                                      Role Based Access Control
+ UAT                                                       User Acceptance Testing
+ OIDC                                                      OpenID Connect identity protocol
+ MVP                                                       Minimum Viable Product: minimal usable commercial
+                                                           test
+ DoR/DoD                                                   Definition of Ready / Done
+ AC                                                        Acceptance Criteria
+ PII                                                       Personally Identifiable Information
+ KPI                                                       Key Performance Indicator
+ Idempotency                                               Repeated same operation has one intended effect
+ Tenant                                                    Distinct customer organization data boundary
+
+
+
+
+16. Sources and specification status
+Primary source: FanVerse six-page concept originally supplied by project owner, sections 1–8 (problem, solution,
+passport, AI languages, tourism, rewards, community, volunteer management, dashboards, revenue and
+expansion). Secondary: user instructions in conversation specifying expanded commercial MVP, team staffing,
+business-manager communication and 61-day launch target. Everything beyond that concept is a recommended
+specification and requires sign-off. Reference: OWASP ASVS, Flutter docs, OpenAPI specification, official Saudi data
+protection sources; validate current jurisdiction-specific legal requirements with counsel.
+
+Approval signatures (pending): Product/Tech Lead ______ Business Manager ______ UX ______ Backend ______
+Frontend ______ Mobile ______ Security/Legal reviewer ______
+
+
+
+
+                                    FanVerse SRS v2.0 | Engineering draft | 12
+17. Team Implementation Annex — v2.0 (25 October 2026)
+Normative engineering elaboration of SRS v1.0. The original project vision describes desired capabilities;
+implementation choices, response codes, field names, quantitative objectives, and scheduling in this annex are
+PROPOSED and need sign-off. No software completion, signed supplier contract, licensed tournament data, or
+payment authorization is implied.
+
+
+17.1 Baseline, decisions, and handoff conventions
+Item                                                      Team baseline / decision
+Release                                                   Commercial beta TARGET 21 December 2026; store
+                                                          publication dependent on external reviews.
+Backend                                                   Node.js LTS + Express.js + TypeScript + PostgreSQL +
+                                                          Prisma (PROPOSED, confirm with backend owner).
+Clients                                                   Flutter fan/volunteer; Next.js public and
+                                                          organizer/sponsor/admin dashboard.
+Architecture                                              Feature-modular monolith; API-first via OpenAPI 3.x;
+                                                          version route prefix /v1.
+Authentication                                            OIDC-based provider; server validates token and
+                                                          membership on each protected action.
+Release priority                                          M0 target; M1 conditional stretch; L later. M0 still
+                                                          subject to velocity and external dependencies.
+SRS status                                                Draft; business owner approves value/scope; tech lead
+                                                          approves design; QA evidence required for
+                                                          acceptance.
+Issue format                                              Each requirement maps to issue(s), design link, API
+                                                          contract, owner, dependency, tests and PR.
+
+
+17.2 User journeys — operational scenarios
+ID                     Journey                Flow                    Success condition       Modules
+UJ-FAN-01              Fan onboarding         Guest selects           User exists;            IAM, Sports
+                                              language → signs in     mandatory policy
+                                              → grants/declines       acknowledged;
+                                              optional marketing      optional consent
+                                              consent → selects       recorded
+                                              team/city → lands       separately.
+                                              on home
+UJ-FAN-02              Match discovery        Fan filters match       Only                    Sports
+                                              list → opens fixture    licensed/current
+                                              → sees                  content; UTC
+                                              venue/date/source       normalized;
+                                              → opens map             empty/error
+                                                                      supported.
+UJ-TRV-01              Tourism referral       Fan discovers           Only approved           Travel, IAM, Ads
+                                              destination offers →    active offers; no
+                                              checks disclosure →     statement that click
+                                              taps partner offer →    == paid booking.
+                                              tracking token
+                                              stored → allowlisted
+                                              link opened
+UJ-ADS-01              Sponsor campaign       Sponsor proposes        No cross-tenant         Ads, Organization
+                                    FanVerse SRS v2.0 | Engineering draft | 13
+                                          creative → admin       visibility;
+                                          review → approved      expired/paused ads
+                                          campaign               absent; event
+                                          scheduled → ad         deduplication.
+                                          rendered as
+                                          sponsored →
+                                          permitted
+                                          impression/click
+                                          telemetry
+UJ-VOL-01           Volunteer             Volunteer applies →    Shift capacity and      Volunteer, Events
+                    assignment            organizer reviews →    authorization; no
+                                          manager assigns to     self-approved
+                                          shift → volunteer      attendance.
+                                          sees details →
+                                          optional verified
+                                          check-in
+UJ-PTS-01           Reward earning        Fan completes          Duplicate               Passport, Challenges
+                                          approved challenge     attempts/retries
+                                          → server verifies      award zero extra
+                                          eligibility → atomic   points.
+                                          insert completion
+                                          and ledger entry →
+                                          updated balance
+UJ-ORG-01           Organizer publishes   Organizer editor       Owner institution       Organizer, Events
+                    event                 creates draft →        check; approval and
+                                          authorized manager     audit trace.
+                                          publishes → event
+                                          appears publicly →
+                                          audit record created
+UJ-OPS-01           Customer              User reports issue →   No secret/token in      Platform
+                    support/security      support receives       logs; escalation path
+                                          ticket → admin         documented.
+                                          triages → audit
+                                          protects sensitive
+                                          operations
+
+
+17.3 Domain-specific state machines and business logic
+Aggregate                          Proposed states                      Critical transition rule
+Events                             DRAFT → PUBLISHED →                  Only organizer manager or admin
+                                   CANCELLED / ARCHIVED                 may publish; historical cancellation
+                                                                        preserved.
+Tourism offers                     DRAFT → REVIEW → ACTIVE →            Expiry enforced by backend and
+                                   PAUSED / EXPIRED                     content source/usage rights
+                                                                        recorded.
+Campaign                           DRAFT → SUBMITTED →                  Approved creative revision
+                                   APPROVED/REJECTED → ACTIVE →         invalidates prior approval;
+                                   PAUSED/COMPLETED                     distinguish scheduled vs active.
+Volunteer application              SUBMITTED → IN_REVIEW →              Accepting application does not
+                                   ACCEPTED / REJECTED /                itself guarantee shift assignment.
+                                   WITHDRAWN
+Volunteer shift                    DRAFT → OPEN → ASSIGNED →            Assignment cannot exceed
+                                   COMPLETED / CANCELLED                capacity; business rules for overlap
+                                 FanVerse SRS v2.0 | Engineering draft | 14
+                                                                              require approval.
+Challenge completion                 PENDING → VERIFIED →                     Atomic completion + ledger,
+                                     AWARDED / REJECTED                       uniqueness by
+                                                                              user/challenge/period/evidence.
+Referral                             CREATED → REDIRECTED →                   Conversion only when partner
+                                     REPORTED_CONVERSION /                    attests; attribution window subject
+                                     EXPIRED                                  to contract.
+Support ticket                       OPEN → TRIAGED → IN_PROGRESS             Timeline and actor recorded;
+                                     → RESOLVED / CLOSED                      sensitive details redacted.
+
+
+
+
+18. Data contracts and storage design
+Design proposal, not finished migrations. Data types follow PostgreSQL/Prisma conventions. Tenant-owned
+records include organization_id and explicit authorization guards. External IDs are namespaced by provider;
+event records use an idempotency token where applicable.
+
+Entity/group                         Illustrative fields                      Hard constraint / note
+users                                id UUID PK; oidc_subject TEXT            Minimum identity; avoid storing
+                                     UNIQUE; display_name TEXT;               passwords when using OIDC.
+                                     locale TEXT; created_at
+                                     TIMESTAMPTZ
+organizations                        id UUID PK; name TEXT; type              Tenant boundary and
+                                     ENUM; status ENUM; created_at            organizational owner.
+org_memberships                      id; organization_id FK; user_id FK;      Role checks constrained by tenant.
+                                     role ENUM; status;
+                                     unique(org,user,role)
+competitions/seasons/teams/          Provider and external IDs; start         Provider license and freshness
+matches                              times UTC; venue/team relations;         metadata.
+                                     status
+events                               id; organization_id FK; match_id         Only published events visible to
+                                     nullable; venue_id; name; starts_at;     guest.
+                                     status
+tourism_partners/offers              partner_id; offer_id; title; category;   Only allowlisted partner
+                                     city_id; outbound_url; valid_until;      destinations.
+                                     status
+referral_clicks                      id UUID; offer_id FK; user_id            Record click not booking; avoid PII
+                                     nullable; click_token UNIQUE;            in partner URL.
+                                     occurred_at; consent_basis
+partner_conversions                  id; partner_id; click_token;             Only signed/validated vendor data;
+                                     external_reference; verified_at;         unique external reference.
+                                     commission_amount nullable
+sponsors/campaigns/ad_creatives      tenant/sponsor linkage; review           Campaign eligibility server-side.
+                                     status; placement; active windows;
+                                     media rights
+ad_events                            id; campaign_id; creative_id;            Aggregatable, deduped, privacy-
+                                     event_type; dedupe_key;                  aware.
+                                     occurred_at
+fan_passports                        id; user_id UNIQUE; issued_at;           Not an official event ticket or proof
+                                     status                                   of identity.
+
+
+                                   FanVerse SRS v2.0 | Engineering draft | 15
+challenges/completions/                 challenge configuration;                Ledger append-only; balance as
+point_transactions                      completion evidence; signed points      sum of validated transactions.
+                                        amount; idempotency_key UNIQUE
+volunteer_applications                  id; event_id; user_id; status;          Application and assignment
+                                        reviewed_by nullable; reviewed_at       separate concepts.
+volunteer_shifts/assignments            id; event_id; capacity; starts_at;      Capacity/overlap checks under
+                                        ends_at; assignee user FK               transaction.
+audit_logs                              id; actor_id; tenant_id; action;        Immutable record, PII
+                                        resource_type; resource_id;             minimization, privileged access
+                                        created_at                              only.
+
+
+18.1 Relationship rules
+• User 1:N memberships; Organization 1:N memberships; all tenant-owned protected queries filter by tenant.
+
+• Competition 1:N seasons; Season 1:N matches; Match references home_team and away_team; Venue 1:N
+matches/events.
+
+• User 1:0..1 passport; Passport 1:N point transactions; unique idempotency_key prevents double credits.
+
+• Tourism Partner 1:N Offers 1:N Referral Clicks; partner conversion links only after verifiable reconciliation.
+
+• Sponsor 1:N Campaigns 1:N Creatives / Measurements; sponsor cannot read other sponsor records.
+
+• Event 1:N Shifts 1:N Assignments; User 1:N Applications / Assignments.
+
+
+18.2 Migration and data retention rules
+• Use additive non-breaking migrations before destructive changes; rollback plan needed for production deploys.
+
+• Do not place signing keys, credentials, payment secrets or raw identity tokens in public or analytics tables.
+
+• Document deletion/retention rules with legal/business approval; backups and events may follow different
+windows.
+
+• Seed data explicitly tagged DEMO; do not present demo fixtures, prices, sponsor conversion, or partner offers as
+real.
+
+
+
+19. API Contracts — first integration baseline
+Base: /v1. Access token in Authorization: Bearer <token> for private operations. Use RFC 7807-style problem
+responses or a consistent documented error envelope. Dates are ISO 8601 UTC. Cursor pagination is proposed for
+lists. Define shared OpenAPI schemas and mock examples before client integrations.
+
+Endpoint                     Access                         Example success              Negative / acceptance
+                                                            contract                     path
+GET /health                  Public ops                     200 {status:"ok"}            Deployment smoke test;
+                                                                                         no secrets in response.
+GET /me                      Authenticated                  200 {id, displayName,        401 invalid token; 403
+                                                            locale, roles}               invalid org role where
+                                                                                         relevant.
+PATCH /me                    Owner                          200 user profile             400 invalid input; no
+                                                                                         privileged field mass
+                                                                                         assignment.
+GET /matches?                Public                         200                          Bad date range 400;
+from&to&teamId                                              {items,nextCursor,source     source stale flagged.
+
+
+                                      FanVerse SRS v2.0 | Engineering draft | 16
+                                                           UpdatedAt}
+GET /events?                Public                         200 {items,nextCursor}       Only published; cancelled
+cityId&from&to                                                                          clearly identified.
+POST /organizer/events      Organizer editor               201 {id,status:"DRAFT"}      403 other tenant; 422
+                                                                                        invalid venue/date.
+POST                        Organizer manager              200                          409 on invalid transition;
+/organizer/events/{id}/p                                   {id,status:"PUBLISHED"}      audit.
+ublish
+GET /tourism/offers?        Public                         200 {items,nextCursor}       Expired/inactive
+cityId&type                                                                             removed; disclose partner
+                                                                                        checkout.
+POST                        Eligible client                201 {clickId,redirectUrl}    404 inactive; URL must
+/tourism/offers/{id}/refe                                                               match partner allowlist.
+rral
+POST /ads/campaigns         Sponsor manager                201                          422 dates/asset invalid;
+                                                           {campaignId,status:"DRA      sponsor-scoped.
+                                                           FT"}
+POST                        Platform admin                 200                          403 no privilege; 409
+/admin/campaigns/{id}/a                                    {id,status:"APPROVED"}       incomplete review.
+pprove
+GET                         Public                         200 {items,disclosure}       Approved active only; no
+/ads/placements/{slot}                                                                  unintended targeting.
+POST /ads/events            Eligible client                202 {accepted:true}          Rate-limit, signed/context-
+                                                                                        validated and
+                                                                                        deduplicated.
+GET /passport/me            Fan                            200 {passport,balance}       Balance reconciles signed
+                                                                                        ledger entries.
+POST                        Fan                            200/201                      Idempotency-Key
+/challenges/{id}/complet                                   {status,awardedPoints}       accepted; duplicate
+e                                                                                       returns same outcome.
+POST                        Volunteer                      201                          409 duplicate active
+/volunteer/applications                                    {id,status:"SUBMITTED"}      application for same
+                                                                                        event.
+POST                        Organizer manager              200 {id,status}              403 cross tenant; 409
+/organizer/applications/                                                                illegal state transition.
+{id}/review
+GET /volunteer/shifts       Volunteer                      200 {items,nextCursor}       Only own assigned shifts.
+GET                         Organizer manager              200                          No fake attendance or
+/organizer/reports/sum                                     {metrics,asOf,definitions}   conversions.
+mary
+
+
+19.1 Standard errors and API conventions
+Status                                 Semantics                              Example
+400                                    Malformed input / query                invalid from/to range
+401                                    Not authenticated                      missing/expired token
+403                                    Authenticated but unauthorized         sponsor accesses other campaign
+404                                    Not found or intentionally             cross-tenant resource hidden
+                                       concealed
+
+                                     FanVerse SRS v2.0 | Engineering draft | 17
+409                                     State conflict / duplicate             duplicate volunteer application
+422                                     Domain validation failed               shift capacity exceeded
+429                                     Rate limit exceeded                    burst of ad events
+500/503                                 Unexpected/dependency                  partner provider timeout
+                                        unavailable
+Every endpoint must specify request JSON schema, response JSON schema, authorization policy, error model,
+pagination, idempotency behavior, data classification, and integration test before implementation. The inventory
+above is NOT a complete OpenAPI file.
+
+
+
+20. Security and privacy negative-test matrix
+Test ID                                 Scenario                               Expected result
+SEC-01                                  Organizer A requests Organizer B       403/404; no private metadata
+                                        volunteer application                  leaked
+SEC-02                                  Sponsor X fetches Sponsor Y            403/404; no cross-sponsor counts
+                                        campaign metrics
+SEC-03                                  Member forges organizationId in        Server ignores/rejects; membership
+                                        body                                   from auth context
+SEC-04                                  Unauthenticated user tries to credit   401 and zero ledger entries
+                                        points
+SEC-05                                  Replay same challenge request          Single committed credit
+                                        concurrently
+SEC-06                                  Referral target changed to             Reject and audit suspicious target
+                                        unknown host
+SEC-07                                  Ad event sent in bulk from bot         Bounded accepted records and
+                                        simulation                             throttling
+SEC-08                                  Unapproved ad asset requested by       Never returned
+                                        public feed
+SEC-09                                  Revoked admin token attempts           Request denied according to
+                                        publish                                session/revocation design
+SEC-10                                  PII contained in raw logs or export    Scrubbed or restricted with audit
+                                                                               trail
+
+
+
+
+21. Team handoff and definition of ready
+Role                                                        Required handoff responsibility
+Product Lead (you)                                          Approve business-flow stories, scope, release
+                                                            priorities, dependencies, acceptance/UAT
+Tech Lead (you)                                             Approve architecture, API changes, PR guidelines,
+                                                            nonfunctional readiness
+Backend                                                     Schema, migrations, auth/RBAC, API contracts, tests,
+                                                            integrations and deployment
+Flutter Lead + Mobile Developer                             Mobile feature modules, client validation,
+                                                            offline/empty/error UI, device QA
+Frontend                                                    Public site and role-scoped organizer/sponsor/admin
+                                                            dashboards, accessibility
+
+                                   FanVerse SRS v2.0 | Engineering draft | 18
+UX/UI                                                     Clickable core flows, empty/loading/error states,
+                                                          RTL/LTR, Figma handoff and assets
+Business Manager                                          Confirm partner rights, offers, pilot organization,
+                                                          sponsorship scope and commercial terms
+Definition of Ready: scope & business rationale known; story and AC; Figma or explicit design waiver; API schema
+& error cases; access policy; external dependency status; estimate and owner. No production-like real partner
+claim without approval.
+
+Definition of Done: code reviewed, static analysis and appropriate unit/integration tests pass, migration reviewed,
+security checks passed, staging deployment verified, manual QA evidence attached, documentation and API
+contract updated, product acceptance recorded.
+
+
+
+22. Demo scripts and UAT evidence (end-to-end)
+UAT-01 — Fan discovers event
+Sign in → pick team → filter matches → open event → venue map; verify locale/timezone and unauthorized data
+isolation.
+
+Evidence required: staging URL or device build, seeded/demo vs production data label, screenshots/video, API
+request ID, reviewer, pass/fail, defect links.
+
+UAT-02 — Commercial travel loop
+Admin publishes approved partner offer → fan sees it → opens outbound partner URL → only permitted click
+registered → paused offer disappears.
+
+Evidence required: staging URL or device build, seeded/demo vs production data label, screenshots/video, API
+request ID, reviewer, pass/fail, defect links.
+
+UAT-03 — Sponsor loop
+Sponsor drafts → admin approves → ad appears with disclosure → click/impression counted → sponsor sees own
+aggregate data → campaign paused.
+
+Evidence required: staging URL or device build, seeded/demo vs production data label, screenshots/video, API
+request ID, reviewer, pass/fail, defect links.
+
+UAT-04 — Volunteers
+Volunteer applies → manager reviews → assigns shift → volunteer views own assignment → unrelated tenant
+cannot see application.
+
+Evidence required: staging URL or device build, seeded/demo vs production data label, screenshots/video, API
+request ID, reviewer, pass/fail, defect links.
+
+UAT-05 — Loyalty
+Admin defines challenge → fan completes → retries request → exactly one points credit → balance equals ledger.
+
+Evidence required: staging URL or device build, seeded/demo vs production data label, screenshots/video, API
+request ID, reviewer, pass/fail, defect links.
+
+UAT-06 — Failure modes
+Partner timeout, empty sports feed, auth expiration and invalid sponsor asset return safe user-facing states.
+
+Evidence required: staging URL or device build, seeded/demo vs production data label, screenshots/video, API
+request ID, reviewer, pass/fail, defect links.
+
+                                      FanVerse SRS v2.0 | Engineering draft | 19
+23. Priority / sprint / dependencies trace
+Wave                       Modules                       External hard                Deliverable gate
+                                                         dependency
+Sprint 0 | Oct 24–30       Scope freeze, Figma, ERD,     Business manager             Signed decisions +
+                           provider rights, core API     confirms pilot and           backlog ready
+                           contracts                     content data
+Sprint 1 | Oct 31–Nov 10   Auth, sports/events,          Sports data                  End-to-end sign-in and
+                           organizer content, UI         authorization / permitted    published event demo
+                           shells                        demo data
+Sprint 2 | Nov 11–24       Tourism referrals, ads,       Travel/sponsor creative      Travel and sponsor loop
+                           passport and ledger           permissions, pilot partner   on staging
+Sprint 3 | Nov 25–Dec 8    Volunteers, dashboards,       Pilot organizer and          Apply → review → shift
+                           integrated UAT                volunteer consent            demo
+Sprint 4 | Dec 9–15        Hardening, access audits,     Accounts, compliance         Candidate build and test
+                           store submission              evidence                     report
+Buffer | Dec 16–21         Bugfix, go/no-go and          App-store review and         No critical blockers;
+                           launch target                 commercial approvals         written approval
+
+
+
+
+24. Open decision register — fill before task assignment
+ID                         Question / required           Accountable                  State
+                           decision
+DEC-01                     Exact booking partner         Business manager             OPEN
+                           and contract, tracking
+                           terms, right to list offers
+DEC-02                     Rights/license and refresh    Business manager             OPEN
+                           schedule for
+                           match/team/media data
+DEC-03                     Express + TypeScript          Tech lead + Backend          OPEN
+                           baseline confirmed and
+                           backend skill checked
+DEC-04                     OIDC provider, tenant         Tech lead                    OPEN
+                           roles and invite policy
+DEC-05                     How advertising               Product + Sponsor owner      OPEN
+                           impressions, clicks and
+                           dedupe are defined
+DEC-06                     Pilot                         Business manager             OPEN
+                           event/organizer/voluntee
+                           r consent and minimum
+                           age
+DEC-07                     Data hosting region,          Business manager + legal     OPEN
+                           retention and
+                           legal/privacy review
+DEC-08                     Exact tested Android/iOS      Mobile lead                  OPEN
+                           versions and distribution
+                           method
+DEC-09                     Campaign and offer            Product + Business           OPEN
+                           approval owners and
+
+                                   FanVerse SRS v2.0 | Engineering draft | 20
+                                   ‫‪escalation‬‬
+‫‪DEC-10‬‬                             ‫‪Minimum business‬‬           ‫‪Product + Business‬‬       ‫‪OPEN‬‬
+                                   ‫‪metrics and reporting‬‬
+                                   ‫‪definitions‬‬
+
+
+
+
+‫)لشرح الوثيقة للفريق( ‪25. Executive summary in Arabic‬‬
+‫إىل ‪ FR‬وليس خطة مهام فردية؛ يتم تحويل كل ‪ Software Requirements Specification‬هذا المستند مواصفات نظام •‬
+‫‪.‬أو أكثر بعد اعتمادها ‪Story‬‬
+
+‫األدوار‪ :‬مشجع‪ ،‬متطوع‪ ،‬منظم‪ ،‬راٍع ‪ ،‬إدارة المنصة؛ الصالحيات تختلف حسب المؤسسة ويجب التحقق منها في •‬
+‫‪.‬الخادم‬
+‫المرحلة األوىل تستهدف‪ :‬تسجيل‪ ،‬مباريات وفعاليات‪ ،‬سياحة باإلحالة‪ ،‬إعالنات رعاة‪ ،‬جواز ونقاط‪ ،‬تطوع‪ ،‬لوحة إدارة •‬
+‫‪.‬وتقارير أساسية‬
+‫المميزات المتقدمة مثل مجتمع المشجعين‪ ،‬الحجز والدفع الداخلي‪ ،‬التذاكر الرسمية والمساعد الذكي المتكامل •‬
+‫‪.‬ضمن الرؤية المستقبلية‪ ،‬إال إذا اعتمدت شراكات ونطاق جديد‬
+‫ال يثبت وجود عقود أو بيانات مرخصة أو تطبيق منشور‪ .‬كل عنصر غير محسوم مسجل في جدول القرارات ‪SRS‬الـ •‬
+‫‪.‬المفتوحة‬
+‫قبل بدء البرمجة‪ ،‬يجب مراجعة حدود العمل والمشاركة والحقوق وااللتزامات مع أعضاء الفريق واتفاقات مناسبة‪• ،‬‬
+‫‪.‬وال تعتبر الوثائق وعًدا مالًي ا‬
+‫ثم اختبار أول رحلة مستخدم كاملة بدل ‪ Staging،‬التسليم العملي يبدأ بتثبيت القرار التقني‪ ،‬اتفاق الواجهات‪ ،‬إنشاء •‬
+‫‪.‬بناء شاشات معزولة‬
+
+
+
+
+                                          ‫‪FanVerse SRS v2.0 | Engineering draft | 21‬‬
+

@@ -1,0 +1,5 @@
+# Keep executable shell scripts portable without renormalizing existing C# work.
+*.sh text eol=lf
+
+# Keep the supplied requirements source byte-for-byte.
+*.pdf binary
