@@ -46,10 +46,10 @@
 | FR-FAN-06 | 4 | System may provide coupon redemption with authorized partner inventory. | NOT_ASSESSED | — |
 | FR-FAN-07 | 4 | Passport shall integrate externally verified visits/tickets when authorized. | NOT_ASSESSED | — |
 | FR-FAN-08 | 4 | System shall support points expiry, reversals, reward stock and partner settlement. | NOT_ASSESSED | — |
-| FR-IAM-01 | 3 | System shall provide secure user registration/sign-in via an OIDC-compliant provider. | PENDING | Identity storage foundation only; no sign-in or OIDC. Proposed development-JWT exception lacks linked approval (ADR-002). |
-| FR-IAM-02 | 3 | User shall select role/fan interests, preferred team and interface language. | PENDING | Not implemented; next: profile schema, persistence tests |
-| FR-IAM-03 | 3 | Platform shall enforce RBAC and organization scope on the server for every protected operation. | PENDING | Not implemented; next: role/tenant access matrix and 403/404 negative tests |
-| FR-IAM-04 | 3 | User shall be able to view and update permitted profile fields. | PENDING | Not implemented; next: `/v1/me` contract, owner isolation tests |
+| FR-IAM-01 | 3 | System shall provide secure user registration/sign-in via an OIDC-compliant provider. | FOUNDATION_ONLY | OpenIddict sign-in and refresh exercised on isolated PostgreSQL. Public registration and release acceptance remain pending. [Auth verification](../../specs/001-auth-foundation/plan.md#verification) |
+| FR-IAM-02 | 3 | User shall select role/fan interests, preferred team and interface language. | FOUNDATION_ONLY | Locale persists across access tokens. Preferred team, fan interests, and onboarding selection remain open. [Profile verification](../../specs/002-user-profile/verification.md) |
+| FR-IAM-03 | 3 | Platform shall enforce RBAC and organization scope on the server for every protected operation. | FOUNDATION_ONLY | Profile ownership verified and role identifiers defined. Tenant enforcement and cross-tenant tests remain open. [Authorization specification](../../specs/003-role-authorization/spec.md) |
+| FR-IAM-04 | 3 | User shall be able to view and update permitted profile fields. | PENDING | The Sprint 01 fields, HTTP validation, and owner isolation passed on isolated PostgreSQL. Sprint acceptance remains pending. [Profile verification](../../specs/002-user-profile/verification.md) |
 | FR-IAM-05 | 3 | System shall record policy/marketing consent separately with timestamp and version. | PENDING | Not implemented; next: policy decision, consent tests |
 | FR-IAM-06 | 3 | System shall support support-assisted or self-service deletion/export workflow according to | PENDING | Not implemented; next: approved policy and demonstrable request handling |
 | FR-IAM-07 | 3 | Organization administrator shall invite, suspend and revoke team members. | NOT_ASSESSED | — |

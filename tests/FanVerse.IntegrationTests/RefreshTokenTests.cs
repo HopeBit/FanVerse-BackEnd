@@ -8,15 +8,9 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore;
-using FanVerse.Api.Authentication;
-using FanVerse.Api.Controllers;
-using FanVerse.Api.Versioning;
 using FanVerse.Infrastructure.Identity;
 using FanVerse.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Hosting.Server;
-using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
@@ -29,6 +23,7 @@ using Npgsql;
 using OpenIddict.Abstractions;
 using OpenIddict.EntityFrameworkCore.Models;
 using OpenIddict.Server;
+using static FanVerse.IntegrationTests.HttpsTestApp;
 using static OpenIddict.Abstractions.OpenIddictConstants;
 using static OpenIddict.Server.OpenIddictServerEvents;
 
@@ -36,7 +31,6 @@ namespace FanVerse.IntegrationTests;
 
 public sealed class RefreshTokenTests
 {
-    private const string TestConnectionVariable = "FANVERSE_AUTH_TEST_CONNECTION";
     private const string ClientId = "refresh-test";
     private const string OtherClientId = "other-refresh-test";
     private const string CodeOnlyClientId = "code-only-test";
@@ -358,45 +352,14 @@ public sealed class RefreshTokenTests
         X509Certificate2 certificate, TestClock clock, SaveChangesInterceptor? interceptor = null,
         bool saveAfterFailedRefresh = false, ILoggerProvider? logs = null)
     {
-        var connection = new NpgsqlConnectionStringBuilder(Environment.GetEnvironmentVariable(TestConnectionVariable)!)
-        {
-            Database = $"fanverse_auth_test_{Guid.NewGuid():N}",
-            IncludeErrorDetail = false
-        };
-        var builder = WebApplication.CreateBuilder(new WebApplicationOptions
-        {
-            ApplicationName = typeof(AuthorizationController).Assembly.GetName().Name,
-            ContentRootPath = AppContext.BaseDirectory,
-            EnvironmentName = "IntegrationTest"
-        });
-        builder.Configuration["Auth:Issuer"] = "https://localhost/";
-        builder.Logging.ClearProviders();
+        var builder = CreateBuilder(certificate, "fanverse_auth_test", interceptor);
         if (logs is not null)
         {
             builder.Logging.SetMinimumLevel(LogLevel.Trace).AddProvider(logs);
         }
 
-        builder.WebHost.ConfigureKestrel(server => server.Listen(IPAddress.Loopback, 0, endpoint => endpoint.UseHttps(certificate)));
-        builder.Services.AddDbContext<ApplicationDbContext>(options =>
-        {
-            options.UseNpgsql(connection.ConnectionString);
-            if (interceptor is not null)
-            {
-                options.AddInterceptors(interceptor);
-            }
-        });
-        builder.Services.AddControllersWithViews();
-        builder.Services.AddFanVerseApiVersioning();
-        builder.Services.AddIdentityCore<ApplicationUser>(options => options.User.RequireUniqueEmail = true)
-            .AddRoles<IdentityRole<Guid>>()
-            .AddEntityFrameworkStores<ApplicationDbContext>()
-            .AddDefaultTokenProviders()
-            .AddSignInManager();
-        builder.Services.AddAuthentication().AddIdentityCookies();
-        builder.Services.AddOpenIddictServices(builder.Configuration, builder.Environment);
         builder.Services.AddOpenIddict().AddServer(options =>
         {
-            options.AddSigningCertificate(certificate).AddEncryptionCertificate(certificate);
             options.Configure(server => server.TimeProvider = clock);
             if (saveAfterFailedRefresh)
             {
@@ -621,34 +584,7 @@ public sealed class RefreshTokenTests
         return await client.PostAsync(path, content);
     }
 
-    private static string GetAddress(WebApplication app) => app.Services.GetRequiredService<IServer>()
-        .Features.Get<IServerAddressesFeature>()!.Addresses.Single();
-
     private static string CreatePassword() => Convert.ToHexString(RandomNumberGenerator.GetBytes(24)) + "a!";
-
-    private static HttpClient CreateClient(string address, X509Certificate2 certificate, bool useCookies) =>
-        new(new HttpClientHandler
-        {
-            AllowAutoRedirect = false,
-            UseCookies = useCookies,
-            UseProxy = false,
-            ServerCertificateCustomValidationCallback = (_, presented, _, _) => presented?.Thumbprint == certificate.Thumbprint
-        })
-        {
-            BaseAddress = new Uri(address)
-        };
-
-    private static X509Certificate2 CreateCertificate()
-    {
-        using var key = RSA.Create(2048);
-        var request = new CertificateRequest("CN=localhost", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
-        var names = new SubjectAlternativeNameBuilder();
-        names.AddDnsName("localhost");
-        names.AddIpAddress(IPAddress.Loopback);
-        request.CertificateExtensions.Add(names.Build());
-        using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddDays(1));
-        return X509CertificateLoader.LoadPkcs12(certificate.Export(X509ContentType.Pfx), null, X509KeyStorageFlags.UserKeySet);
-    }
 
     private sealed class TestClock : TimeProvider
     {

@@ -1,6 +1,6 @@
 # FanVerse backend
 
-.NET 10 API with ASP.NET Core Identity and PostgreSQL. Identity services and table schema are defined; authentication endpoints have not been added yet.
+.NET 10 API using ASP.NET Core Identity, OpenIddict, and PostgreSQL. The backend supports email and password sign-in, token renewal, and reading and updating the current account's profile. [Sprint 01 API reference](docs/api/sprint-01.md)
 
 ## Run locally with Docker
 
@@ -10,13 +10,13 @@
 
 The API listens on `http://localhost:8080`. PostgreSQL is available to the host on `localhost:5433`. On startup in Development, the API applies the included Entity Framework Core migration. The OpenAPI document is at `http://localhost:8080/openapi/v1.json`.
 
-The migration-at-startup behavior is existing uncommitted work. It conflicts with the proposed explicit-migration policy in `docs/architecture/DECISIONS.md` (ADR-003) and needs an owner decision before a runtime change or production use.
+The Development migration-at-startup behavior remains an open operating decision under [ADR-003](docs/architecture/DECISIONS.md#adr-003--schema-migrations-are-explicit-operations). Use the HTTPS launch profile for the sign-in and token examples in the API reference.
 
 To run the API outside Docker, provide `ConnectionStrings__DefaultConnection` as an environment variable and run `dotnet run --project src/FanVerse.Api`. For example, the connection string should point to `localhost:5433` when using the database from Compose. Development startup still requires a reachable PostgreSQL server.
 
 ## Verify
 
-Run `dotnet test FanVerse.slnx` to build the solution and check the Identity schema and migration metadata. This test does not start PostgreSQL. Full startup verification requires an authorized migration operation because Development startup calls `Database.MigrateAsync()`.
+Run `dotnet test FanVerse.slnx` to build the solution and check the Identity schema and migration metadata. Set `FANVERSE_AUTH_TEST_CONNECTION` to a disposable PostgreSQL server to include the HTTPS authentication and profile tests. [Integration test evidence](specs/002-user-profile/verification.md)
 
 ## Development workflow
 

@@ -1,3 +1,4 @@
+using FanVerse.Application.Profiles;
 using FanVerse.Infrastructure.Identity;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
@@ -12,9 +13,10 @@ public class ApplicationDbContext(
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
-        builder.Entity<ApplicationUser>()
-            .HasIndex(user => user.NormalizedEmail)
-            .IsUnique();
+        var users = builder.Entity<ApplicationUser>();
+        users.HasIndex(user => user.NormalizedEmail).IsUnique();
+        users.Property(user => user.DisplayName).HasMaxLength(ProfilePatch.MaxDisplayNameLength);
+        users.Property(user => user.Locale).HasMaxLength(2);
         builder.UseOpenIddict();
     }
 }

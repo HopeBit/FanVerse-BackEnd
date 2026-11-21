@@ -1,5 +1,7 @@
 using FanVerse.Api.Authentication;
+using FanVerse.Api.OpenApi;
 using FanVerse.Api.Versioning;
+using FanVerse.Application.Profiles;
 using FanVerse.Infrastructure.Identity;
 using FanVerse.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Identity;
@@ -7,9 +9,7 @@ using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Add services to the container.
-// Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
-builder.Services.AddOpenApi();
+builder.Services.AddFanVerseOpenApi();
 
 builder.Services.AddControllersWithViews();
 builder.Services.AddFanVerseApiVersioning();
@@ -21,6 +21,7 @@ var connectionString = builder.Configuration
 
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
     options.UseNpgsql(connectionString));
+builder.Services.AddScoped<IUserProfileStore, EfUserProfileStore>();
 
 builder.Services
     .AddIdentityCore<ApplicationUser>(options => options.User.RequireUniqueEmail = true)
