@@ -3,7 +3,7 @@
 These are implementer defaults, not a claim that the current code already satisfies them. Proposed choices require Tech Lead review before expanding architectural commitments.
 
 ## HTTP and contracts
-- Prefer the **existing Minimal API style** for new endpoints because the current API template uses Minimal APIs. Do not introduce controllers in parallel without an approved reason; if the team adopts controllers, record an ADR and use a consistent project-wide convention.
+- Use attribute-routed controllers for FanVerse HTTP actions as recorded in ADR-005. Product API controllers use `[ApiController]`. Browser-facing OpenIddict protocol actions follow their own paths and response semantics.
 - Use versioned `/v1` routes for product APIs. Document every new route in OpenAPI with request/response DTOs, authorization, status codes, and error payloads. Never expose EF/Identity entities directly as transport models.
 - Prefer `ProblemDetails`/`ValidationProblem` compatible with RFC 7807 (`application/problem+json`) for failures. If a stable machine-readable error code is needed, agree on a consistent extension property and document it. Map malformed/invalid request to 400, unauthenticated to 401, forbidden to 403, tenant-hidden to 404, state conflicts to 409, validation/domain-rule 422 only when contracted, and throttling to 429; do not leak sensitive details.
 - Validate at the HTTP/application boundary using a **consistent explicit validation approach**. Start with platform validation and small validators; **do not add FluentValidation or another package** without an explicit team decision and reason. Domain invariants must also be protected inside the domain.

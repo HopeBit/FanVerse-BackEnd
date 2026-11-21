@@ -7,7 +7,7 @@
 - Current-state information and temporary scope live in `docs/architecture/BASELINE.md`; read it when current status matters. Do not copy dated task status into this file.
 
 ## Quick project map and everyday commands
-- `src/FanVerse.Api` — .NET 10 ASP.NET Core **Minimal APIs**; HTTP endpoints and composition root.
+- `src/FanVerse.Api` — .NET 10 ASP.NET Core controllers and the application composition root. See ADR-005 for routing conventions.
 - `src/FanVerse.Application` — use cases/contracts; `src/FanVerse.Domain` — domain rules; neither references API/Infrastructure.
 - `src/FanVerse.Infrastructure` — persistence layer; the inspected local WIP adds PostgreSQL, EF Core, Npgsql and ASP.NET Core Identity.
 - `tests/FanVerse.IntegrationTests` — test project; inspect actual test coverage before making claims.

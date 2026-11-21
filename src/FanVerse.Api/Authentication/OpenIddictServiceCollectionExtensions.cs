@@ -1,0 +1,99 @@
+using System.Security.Cryptography.X509Certificates;
+using FanVerse.Infrastructure.Persistence;
+using OpenIddict.Abstractions;
+using OpenIddict.Server;
+using static OpenIddict.Server.OpenIddictServerEvents;
+using static OpenIddict.Server.OpenIddictServerHandlerFilters;
+
+namespace FanVerse.Api.Authentication;
+
+public static class OpenIddictServiceCollectionExtensions
+{
+    public static IServiceCollection AddOpenIddictServices(
+        this IServiceCollection services,
+        IConfiguration configuration,
+        IWebHostEnvironment environment)
+    {
+        var auth = configuration.GetSection("Auth");
+
+        // OpenIddict 7.9.0 logs token requests (including PKCE verifiers) at Information.
+        services.AddLogging(logging => logging.AddFilter("OpenIddict", LogLevel.Warning));
+        services.AddScoped<RefreshTokenStore>();
+
+        services
+            .AddOpenIddict()
+            .AddCore(options =>
+            {
+                options.UseEntityFrameworkCore()
+                    .UseDbContext<ApplicationDbContext>();
+            })
+            .AddServer(options =>
+            {
+                options.SetAuthorizationEndpointUris("connect/authorize")
+                    .SetTokenEndpointUris("connect/token")
+                    .AllowAuthorizationCodeFlow()
+                    .AllowRefreshTokenFlow()
+                    .RequireProofKeyForCodeExchange()
+                    .SetAccessTokenLifetime(TimeSpan.FromMinutes(15))
+                    .SetRefreshTokenLifetime(TimeSpan.FromDays(14))
+                    .DisableSlidingRefreshTokenExpiration()
+                    .SetRefreshTokenReuseLeeway(null);
+
+                options.AddEventHandler<HandleTokenRequestContext>(handler => handler
+                    .UseScopedHandler<ValidateGrantAccount>()
+                    .SetOrder(OpenIddictServerHandlers.Exchange.AttachPrincipal.Descriptor.Order + 1_000));
+
+                options.AddEventHandler<ValidateTokenContext>(handler => handler
+                    .AddFilter<RequireDegradedModeDisabled>()
+                    .AddFilter<RequireTokenStorageEnabled>()
+                    .UseScopedHandler<RefreshTokenRedemption>()
+                    .SetOrder(OpenIddictServerHandlers.Protection.ValidateTokenEntry.Descriptor.Order - 500));
+
+                options.RemoveEventHandler(OpenIddictServerHandlers.RedeemTokenEntry.Descriptor);
+                options.Services.AddScoped<OpenIddictServerHandlers.RedeemTokenEntry>();
+                options.AddEventHandler<ProcessSignInContext>(handler => handler
+                    .AddFilter<RequireDegradedModeDisabled>()
+                    .AddFilter<RequireTokenStorageEnabled>()
+                    .UseScopedHandler<RefreshTokenRedemption>()
+                    .SetOrder(OpenIddictServerHandlers.RedeemTokenEntry.Descriptor.Order));
+
+                options.Configure(server =>
+                {
+                    if (!Uri.TryCreate(auth["Issuer"], UriKind.Absolute, out var issuer)
+                        || issuer.Scheme != Uri.UriSchemeHttps)
+                    {
+                        throw new InvalidOperationException("Auth:Issuer must be an absolute HTTPS URL.");
+                    }
+
+                    server.Issuer = issuer;
+                    server.CodeChallengeMethods.Remove(OpenIddictConstants.CodeChallengeMethods.Plain);
+                });
+
+                options.UseAspNetCore()
+                    .EnableAuthorizationEndpointPassthrough();
+
+                if (environment.IsDevelopment())
+                {
+                    options.AddDevelopmentSigningCertificate()
+                        .AddDevelopmentEncryptionCertificate();
+                }
+                else if (auth["Certificates:Signing:Path"] is { Length: > 0 } signingPath
+                    && auth["Certificates:Encryption:Path"] is { Length: > 0 } encryptionPath)
+                {
+                    options.AddSigningCertificate(X509CertificateLoader.LoadPkcs12FromFile(
+                        signingPath, auth["Certificates:Signing:Password"], X509KeyStorageFlags.EphemeralKeySet));
+
+                    options.AddEncryptionCertificate(X509CertificateLoader.LoadPkcs12FromFile(
+                        encryptionPath, auth["Certificates:Encryption:Password"], X509KeyStorageFlags.EphemeralKeySet));
+                }
+            })
+            .AddValidation(options =>
+            {
+                options.UseLocalServer();
+                options.AddAudiences("fanverse-api");
+                options.UseAspNetCore();
+            });
+
+        return services;
+    }
+}

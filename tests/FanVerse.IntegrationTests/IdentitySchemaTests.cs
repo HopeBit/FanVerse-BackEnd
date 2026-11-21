@@ -20,4 +20,21 @@ public class IdentitySchemaTests
         Assert.Equal("AspNetUsers", db.Model.FindEntityType(typeof(ApplicationUser))?.GetTableName());
         Assert.Contains("CREATE TABLE \"AspNetUsers\"", db.Database.GenerateCreateScript());
     }
+
+    [Fact]
+    public void OpenIddictModelIncludesIdentityAndTokenTables()
+    {
+        var options = new DbContextOptionsBuilder<ApplicationDbContext>()
+            .UseNpgsql("Host=localhost;Database=fanverse_test");
+
+
+        using var db = new ApplicationDbContext(options.Options);
+        var sql = db.Database.GenerateCreateScript();
+
+
+        Assert.Contains("CREATE TABLE \"AspNetUsers\"", sql);
+        Assert.Contains("CREATE TABLE \"OpenIddictApplications\"", sql);
+        Assert.Contains("CREATE TABLE \"OpenIddictTokens\"", sql);
+
+    }
 }

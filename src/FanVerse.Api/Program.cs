@@ -1,3 +1,5 @@
+using FanVerse.Api.Authentication;
+using FanVerse.Api.Versioning;
 using FanVerse.Infrastructure.Identity;
 using FanVerse.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Identity;
@@ -9,6 +11,9 @@ var builder = WebApplication.CreateBuilder(args);
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
 
+builder.Services.AddControllersWithViews();
+builder.Services.AddFanVerseApiVersioning();
+
 var connectionString = builder.Configuration
     .GetConnectionString("DefaultConnection")
     ?? throw new InvalidOperationException(
@@ -18,12 +23,45 @@ builder.Services.AddDbContext<ApplicationDbContext>(options =>
     options.UseNpgsql(connectionString));
 
 builder.Services
-    .AddIdentityCore<ApplicationUser>()
+    .AddIdentityCore<ApplicationUser>(options => options.User.RequireUniqueEmail = true)
     .AddRoles<IdentityRole<Guid>>()
-    .AddEntityFrameworkStores<ApplicationDbContext>();
+    .AddEntityFrameworkStores<ApplicationDbContext>()
+    .AddSignInManager();
 
+builder.Services
+    .AddAuthentication()
+    .AddIdentityCookies();
+
+builder.Services.AddOpenIddictServices(builder.Configuration, builder.Environment);
 
 var app = builder.Build();
+
+var registerLocalClient = app.Configuration.GetValue<bool>("Auth:RegisterLocalTestClient");
+var registerLocalUser = app.Configuration.GetValue<bool>("Auth:RegisterLocalTestUser");
+if (registerLocalClient || registerLocalUser)
+{
+    await using var registrationHost = app;
+
+    if (!registrationHost.Environment.IsDevelopment())
+    {
+        throw new InvalidOperationException("Local test registration requires the Development environment.");
+    }
+
+    if (registerLocalClient)
+    {
+        await LocalTestClientRegistration.RegisterAsync(registrationHost.Services);
+        registrationHost.Logger.LogInformation("The fanverse-local OpenIddict client is ready.");
+    }
+
+    if (registerLocalUser)
+    {
+        await LocalTestUserRegistration.RegisterAsync(
+            registrationHost.Services, connectionString, Environment.GetEnvironmentVariable("Auth__LocalTestPassword"));
+        registrationHost.Logger.LogInformation("The local Identity test account is ready.");
+    }
+
+    return;
+}
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
@@ -37,28 +75,8 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 
-var summaries = new[]
-{
-    "Freezing", "Bracing", "Chilly", "Cool", "Mild", "Warm", "Balmy", "Hot", "Sweltering", "Scorching"
-};
-
-app.MapGet("/weatherforecast", () =>
-{
-    var forecast = Enumerable.Range(1, 5).Select(index =>
-        new WeatherForecast
-        (
-            DateOnly.FromDateTime(DateTime.Now.AddDays(index)),
-            Random.Shared.Next(-20, 55),
-            summaries[Random.Shared.Next(summaries.Length)]
-        ))
-        .ToArray();
-    return forecast;
-})
-.WithName("GetWeatherForecast");
+app.UseAuthentication();
+app.UseAuthorization();
+app.MapControllers();
 
 app.Run();
-
-record WeatherForecast(DateOnly Date, int TemperatureC, string? Summary)
-{
-    public int TemperatureF => 32 + (int)(TemperatureC / 0.5556);
-}

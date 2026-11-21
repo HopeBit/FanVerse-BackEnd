@@ -10,7 +10,7 @@ Decision entries are intended to preserve deliberate choices and show what is *n
 **Decision:** Continue in current C#/.NET architecture for scoped tasks. Do not migrate language/ORM based on the proposal alone. Ask Tech Lead to record approval and update DEC-03 when available.
 
 ## ADR-002 — Sprint 01 development authentication exception
-**Status:** PROVISIONAL — Tech Lead direction relayed in chat; **approval evidence: NOT LINKED**. OIDC production decision open (SRS DEC-04). See `docs/architecture/AUTH_APPROVAL_REQUEST.md` for a ready-to-send confirmation request.
+**Status:** PROVISIONAL — Tech Lead direction relayed in chat; **approval evidence: NOT LINKED**. See `docs/architecture/AUTH_APPROVAL_REQUEST.md` for the development exception request and ADR-004 for the product issuer decision.
 
 **Approval record (pending):** reviewer: NOT RECORDED; permalink: NOT RECORDED; scope/expiry: NOT RECORDED. Do not invent or self-approve these fields.
 
@@ -23,9 +23,29 @@ Decision entries are intended to preserve deliberate choices and show what is *n
 
 **Proposed decision:** Store reviewed EF migrations in source control and deploy schema separately from the application. Production migrations require backup, impact assessment, rollback/roll-forward plan and approval. Migrator runner **deferred**. In the local uncommitted checkout inspected on 20 November 2026, `Program.cs` invokes `Database.MigrateAsync()` in Development, and Compose selects Development. Verify the live branch before relying on this observation. Preserve that uncommitted code during tooling integration; do not start it to inspect the repository. An owner must decide the development migration policy before changing it.
 
+## ADR-004 — FanVerse-hosted token issuance with OpenIddict
+
+**Status** OpenIddict selected by the developer for the email and password sign-in feature. See the [specification](../../specs/001-auth-foundation/spec.md) and [implementation plan](../../specs/001-auth-foundation/plan.md).
+
+**Context** FanVerse already models ASP.NET Core Identity accounts in PostgreSQL. The first product sign-in uses those accounts. `FR-IAM-01` calls for OIDC sign-in, and the mobile client needs a standard way to obtain a JWT access token for FanVerse API.
+
+**Decision** Host OpenIddict in `FanVerse.Api` for the first release. Identity verifies credentials and OpenIddict issues the access token using Authorization Code with PKCE. The API validates that token and applies its authorization policies. External Google and Microsoft account linking is deferred.
+
+**Consequences** FanVerse operates the issuer and owns its signing and encryption credentials, client registrations, and login protections. OpenIddict provides the protocol framework. The project supplies the login page and connects the protocol to Identity. Production issuer configuration, account provisioning, and tenant role and invite policy remain open.
+
+## ADR-005 — Controllers for FanVerse HTTP endpoints
+
+**Status** Controllers selected by the developer. The developer will register and implement them in `FanVerse.Api`.
+
+**Context** FanVerse needs HTTP handlers for browser authorization and product APIs. The API project started from a Minimal API template. OpenIddict can pass validated authorization requests to an ASP.NET Core MVC controller.
+
+**Decision** Use attribute-routed controllers for FanVerse HTTP actions. Product APIs follow the `/v1` convention and use `[ApiController]`. The authorization controller handles the browser flow at `/connect/authorize`. OpenIddict validates the protocol request before the application handler checks the Identity session.
+
+**Consequences** Keep HTTP request handling and dependency composition in `FanVerse.Api`. Keep application rules in their existing layers. Preserve OpenIddict's token endpoint handling for authorization code exchange.
+
 ## Open decisions that block production claims
 - SRS DEC-03: formal .NET stack approval.
-- SRS DEC-04: OIDC provider and tenant role/invite policy.
+- SRS DEC-04: production issuer configuration and tenant role/invite policy. ADR-004 records the selected issuer framework.
 - SRS DEC-07: hosting region, retention and privacy/legal review.
 - RPO/RTO, backups/restore test, monitoring and alert thresholds.
 - Deployment topology and production secret management.

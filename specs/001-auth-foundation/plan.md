@@ -1,0 +1,102 @@
+# FanVerse sign-in implementation plan
+
+**Status** DRAFT. The developer selected OpenIddict. This plan connects [ADR-004](../../docs/architecture/DECISIONS.md#adr-004--fanverse-hosted-token-issuance-with-openiddict) to the [specification](spec.md) and records the runtime decisions still to be reviewed.
+
+Use the [auth completion checklist](tasks.md) for implementation order, open decisions, and the remaining verification.
+
+The FanVerse backend developer authorized implementation of the refresh batch in the conversation that reviewed this checklist. The [sprint authentication task](https://app.clickup.com/t/z8rcteumrp) tracks the scope. This batch covers refresh issuance, account checks, rotation, and replay rejection.
+
+The developer explicitly delegated the decision to proceed with this security revision in the implementation conversation. [Implement authentication](https://app.clickup.com/t/z8rcteumrp) tracks the work.
+
+## Design and boundaries
+
+- Add the ASP.NET Core integration to `FanVerse.Api`, the composition root and initial issuer host. The API will use OpenIddict validation with the local server configuration and require a token intended for FanVerse API on protected routes.
+- Use ASP.NET Core Identity to verify local credentials during a browser-hosted sign-in. The sign-in cookie represents the browser session. The JWT represents the client's access to the API. Use the stable Identity user ID as the subject and enforce resource authorization on the server.
+- Register Flutter as a public OAuth client with an explicit redirect URI. Use Authorization Code with PKCE `S256` and the system browser. Exchange the authorization code at the token endpoint. Keep protocol endpoints distinct from `/v1` product routes.
+- Use an ASP.NET Core controller for the browser authorization handler under [ADR-005](../../docs/architecture/DECISIONS.md#adr-005--controllers-for-fanverse-http-endpoints). Enable authorization endpoint pass-through so OpenIddict validates the protocol request before the controller checks the Identity cookie.
+- Configure the issuer, audience, and access-token lifetime from the contract below. Finalize session expiry, sign-out behavior, and rate limits before enabling product sign-in. Configure production signing and encryption credentials through the hosting environment and document rotation. Use HTTPS throughout.
+
+### Token contract
+
+- Read the issuer from `Auth:Issuer` as an absolute HTTPS URL for the OpenIddict host. Use `https://localhost:7274/` for same-device local development. Supply the public issuer URL through the hosting configuration in each deployed environment. Publish protocol endpoints under `/connect/authorize` and `/connect/token`.
+- Use `fanverse-api` as the JWT audience. OpenIddict assigns this resource when it issues a token for FanVerse API. API validation must reject tokens for other audiences.
+- Use an access-token lifetime of 15 minutes for the initial implementation. Review sign-out, renewal, and browser session lifetimes before enabling the sign-in flow.
+- Use development certificates for local development. For deployed environments, load separate signing and encryption PFX files with private keys. Read paths from `Auth:Certificates:Signing:Path` and `Auth:Certificates:Encryption:Path`. Supply their passwords through the corresponding `Password` keys using environment-provided secrets. Keep HTTPS certificates separate from token credentials.
+
+### Open sign-in and account decisions
+
+- **Renewal.** Implement the proposed refresh contract below before starting the profile foundation.
+- **Sign-out.** Define sign-out for the current session and whether sign-out across all devices belongs in scope. Revoke the session's refresh credentials and clear the Identity browser cookie when ending the browser session. Decide whether an issued access token can expire naturally or must be rejected immediately. Verify both token and browser-session behavior.
+- **Sign-in protection.** The password action requests Identity lockout on failure. Define and verify throttling for repeated attempts, browser cookie lifetime, and the authorization endpoint behavior for `prompt` and `max_age`. The current controller accepts only GET and rejects these parameters. Cover POST and supported OIDC parameters before claiming OIDC compatibility.
+- **Account onboarding and recovery.** The existing command provisions a Development test user. Implement public sign-up after the profile foundation. Define invitations, email confirmation, and password reset and change before release.
+- **Shared-environment verification.** Use the real client configuration and HTTPS deployment settings. Automate the HTTP cases already exercised locally and add negative tests for access-token expiry, issuer, signature, and audience. Publish the implemented contract and record the results with the sprint deliverable.
+
+### Refresh-token implementation
+
+1. Enable the refresh grant on OpenIddict's existing `/connect/token` endpoint. Keep the 15-minute access token and start with a fixed 14-day refresh window from the initial code exchange. Keep rolling refresh tokens enabled. Disable sliding expiration and set the reuse leeway to `null`. Clients must serialize renewal and save the replacement pair together. If a successful response is lost, require a new authorization flow. The fixed deadline ends refresh eligibility. An access token issued just before it can remain usable until its own expiration, and a valid browser cookie can still support a new authorization.
+2. Grant refresh permission to `fanverse-local` through `IOpenIddictApplicationManager`, updating the existing entry while preserving its other metadata. The developer selected automatic session renewal during ordinary sign-in for first-party native clients. Register those clients with implicit authorization and explicit refresh grant permission. A request for `offline_access` from an eligible client continues directly after authentication. The sign-in page describes automatic session renewal. Preserve `openid` when requested and keep each sign-in's authorization chain independent. Review consent separately for any future web or third-party client. [OIDC Core §11](https://openid.net/specs/openid-connect-core-1_0.html#OfflineAccess)
+3. Revalidate the Identity cookie's security stamp at authorization and attach the stamp to every authorization code. Run the scoped account handler after protocol validation and before issuance for all code and refresh exchanges. Look up the user by `sub`, check current sign-in eligibility and lockout, and compare the stamp in the protected credential with the current stamp. Keep the stamp out of access and ID tokens. Return a generic `invalid_grant` for ineligible accounts or missing claims. Outstanding codes issued before this change without a stamp require a new authorization flow.
+4. Require successful concurrency-checked redemption of the original authenticated refresh token before issuing replacements. Preserve OpenIddict's built-in redemption and filters for other grants. Use `OpenIddictTokenManager.UpdateAsync` in an isolated scope to keep its concurrency exception and contain failed EF mutations. Reject verified reuse and a confirmed optimistic concurrency conflict on the token, then attempt to revoke its ad-hoc authorization in a separate scope. Log revocation failures. Preserve early presenter validation before any replay-related revocation.
+5. Reject infrastructure failures and ambiguous write outcomes with HTTP `500` and a generic OAuth `server_error`. Keep the grant valid and prevent pending changes from leaking into later saves. Test both a failure before persistence and an error observed after a committed write. Inspect persisted token and grant state from a fresh context. Cover contention with a deterministic barrier at the redemption write and verify independent grants remain usable. Log security and operational events without token values, security stamps, or PKCE verifiers. Keep OpenIddict's log level at `Warning` or higher to suppress its request and token diagnostics.
+
+### Refresh HTTP contract
+
+Send the latest refresh token to `POST /connect/token` using `application/x-www-form-urlencoded`. For the public local client, send `grant_type=refresh_token`, `client_id=fanverse-local`, and `refresh_token=<current-refresh-token>`. A successful response contains a new `access_token`, `refresh_token`, and the access token's `expires_in`. A refresh request uses the token endpoint directly, without the browser cookie. A rejected grant returns an OAuth error. An `invalid_grant` requires a new authorization flow.
+
+Confirmed refresh replay invalidates the affected authorization chain's ability to renew when revocation is persisted. Current API validation can still accept an already-issued access token for the remainder of its 15-minute lifetime. For privileged publishing covered by `SEC-09`, review an endpoint-specific grant check so revoked grants can be denied immediately. Evaluate database cost and outage behavior before adopting it. The refresh batch uses the existing Identity and OpenIddict tables. Rollback requires no schema operation. A rollback to the prior implementation restores its failure classification and code eligibility behavior.
+
+### Flutter integration handoff
+
+Flutter integration is deferred. Use the existing local client for backend verification.
+
+- [ ] Before registering the Flutter client, ask the Flutter team for the exact OAuth `redirect_uri` that each Android and iOS build will handle. Confirm which URLs apply to each environment, then register those URLs in OpenIddict and verify that each supported build receives the authorization response.
+- Use `fanverse-local` as a separate public native client with the loopback callback `http://127.0.0.1:7777/callback` while the Flutter callback is pending. It uses implicit consent and the server's required PKCE settings for authorization code flow.
+- With `ConnectionStrings__DefaultConnection` set to the migrated local development database, run `dotnet run --project src/FanVerse.Api --launch-profile https -- --Auth:RegisterLocalTestClient=true` to register the client. This explicit Development operation creates the entry if absent or adds the refresh grant permission to the existing entry. It exits before migrations or the HTTP listener.
+- Set `Auth__LocalTestPassword` in the process environment, then run `dotnet run --project src/FanVerse.Api --launch-profile https -- --Auth:RegisterLocalTestUser=true` against the migrated loopback `fanverse_dev` database. This creates `fanverse-test@example.test` through Identity without granting roles. Repeating the command with the same password reuses the account. Remove the environment variable after use.
+
+### Proposed current-user API contract
+
+- `GET /v1/me` requires a Bearer access token accepted by the OpenIddict validation scheme. The endpoint serves the authenticated subject and does not take a user ID from the caller.
+- Return `200 OK` with `{ "userId": "<identity-guid>" }` for a valid FanVerse API token with an Identity GUID as its subject. Return `401 Unauthorized` with a Bearer challenge when authentication fails or the subject cannot be parsed. Publish this contract in OpenAPI.
+- Verify that a locally issued access token produces the issuing account's ID, and that no token, a malformed or expired token, a token for another audience, and a browser cookie alone produce `401`. This endpoint provides evidence for the token-acceptance portion of AC-01 and the rejection cases in AC-03.
+
+## Persistence and rollout
+
+Use the OpenIddict EF Core store with the existing `ApplicationDbContext`, subject to a reviewed schema change. Keep Identity tables and user IDs intact. Review the new client, scope, authorization, and token tables and their indexes before applying a migration. The current Development startup calls `Database.MigrateAsync()`. Migration execution and `DbMigrator` remain separately scoped. Document deployment order and rollback with the schema review.
+
+### Proposed OpenIddict schema change
+
+- Register the OpenIddict model in `ApplicationDbContext.OnModelCreating` after `base.OnModelCreating`. Use the default OpenIddict entity types already selected by `AddCore`. This lets the application, EF tooling, and tests use the same model. Remove the test-only `UseOpenIddict()` call when the shared model is wired.
+- Generate a source migration and EF model snapshot as one reviewable change. Use an explicit design-time environment outside `Development`. Review `Up` for the four OpenIddict tables, constraints, and indexes. Existing Identity tables and rows must be preserved. Review `Down` for the effect of dropping the new tables on existing authorization and token records.
+- Run the model tests against the shared context. Confirm that EF finds the new migration, reports no pending model changes, and includes the Identity and OpenIddict tables in its model. Applying the migration to PostgreSQL and verifying database behavior require a separate operation on an isolated database.
+
+### Proposed normalized email uniqueness constraint
+
+- Enable `IdentityOptions.User.RequireUniqueEmail` for early validation on Identity account writes. Change the existing `AspNetUsers.EmailIndex` to a unique index on `NormalizedEmail` so PostgreSQL enforces uniqueness for concurrent writes. Account provisioning must handle a unique-index rejection if another write wins the race.
+- Generate a separate migration for the index. Audit non-null normalized emails for duplicates before applying it. Resolve any conflicts through an explicit data decision. The migration must preserve existing accounts, IDs, and email column nullability.
+- Verify that an isolated migrated database rejects a second account with the same normalized email, including email addresses that differ only by case when written through Identity. Verify that the original account remains intact. Use `FindByEmailAsync` in sign-in once the target database enforces the constraint.
+
+## Delivery order
+
+1. Add only `OpenIddict.AspNetCore` `7.9.0` to `FanVerse.Api`. Restore and build to confirm the dependency fits the existing .NET 10 solution.
+2. Review the issuer, client and session contract. Plan the matching OpenIddict EF Core reference and store model in Infrastructure.
+3. Wire browser sign-in and the OpenIddict server and API validation. Define the first protected product endpoint and document its authentication and error responses.
+4. Verify the real sign-in flow with an isolated test environment. Record results against the specification and track outstanding deployment and operational work.
+
+## Verification
+
+- Before the fix, the regression baseline on disposable PostgreSQL 17 passed 8 tests and failed 6. Both simulated redemption write failures revoked the grant. The failure injected before the write also left the token marked as redeemed. Four code exchanges without `offline_access` returned success after account state changed.
+- After the fix, the Release build succeeded and the full suite on disposable PostgreSQL 17 passed all 19 tests with no skips. The suite verified the one-winner concurrency conflict, both write fault outcomes and persisted states, code exchange and cookie eligibility, and logging when authorization revocation fails. It also checked that the tested authentication logs excluded credential values and that access and ID tokens excluded the security stamp.
+- Developer-provided output for `dotnet test FanVerse.slnx --configuration Release` shows 2 passed, 0 failed, and 0 skipped after generating `20261120153821_AddOpenIddict`. The two tests verify EF model and migration metadata.
+- The developer applied `InitialIdentity`, `AddOpenIddict`, and `MakeNormalizedEmailUnique` to the empty local `fanverse_dev` PostgreSQL database with `dotnet ef database update`. Read-only checks confirmed all three migration history entries and a unique `EmailIndex` on `AspNetUsers.NormalizedEmail`. Duplicate-write behavior and the HTTP sign-in flow remain unverified.
+- Developer-provided output for `dotnet test FanVerse.slnx --configuration Release --no-restore` shows the Release build succeeded and both model tests passed after adding the unique email migration and browser login actions. A read-only check of `fanverse_dev` found zero registered OpenIddict clients. The browser login and authorization code exchange still require HTTP verification.
+- The developer ran the explicit local client registration command. A read-only PostgreSQL check confirmed one `fanverse-local` row with public native client settings, implicit consent, the loopback callback, and authorization code permissions. The same check found zero Identity accounts with both an email and a password hash. The local browser test needs an unprivileged Identity test account created through `UserManager`.
+- The test-user command created one unprivileged Identity account on `fanverse_dev`, accepted a repeat invocation with the same password, and rejected execution in Production. Local HTTPS checks confirmed OIDC discovery, login form and cookie, loopback code redirect and state, PKCE token exchange, access-token signature, issuer, audience, subject, and 15-minute lifetime. Missing antiforgery, an external return URL, invalid credentials, an unregistered callback, missing PKCE, an incorrect verifier, and code replay were rejected. These checks used a local HTTP client and temporary token certificates without running startup migrations. Flutter integration and authenticated product routes remain unverified.
+- The developer's Release build passed after adding `MeController` and URL-segment API versioning. In local HTTPS checks, `GET /v1/me` without credentials returned `401` with `WWW-Authenticate: Bearer`; `GET /v2/me` returned `404`.
+- An authorization request against the running checkout returned `404` from `/connect/authorize` after MVC versioning was enabled. In a temporary verification copy, removing `[ApiController]` from `AuthorizationController` let the unversioned protocol request reach the login action. The full PKCE flow then returned a token that produced `200` with the expected Identity `userId` and `api-supported-versions: 1.0` on `/v1/me`. The same check returned `401` for no token, an Identity cookie alone, and a malformed token, and `404` for `/v2/me` with a valid token. The repository controller and the developer's running API were left unchanged.
+- After the developer removed `[ApiController]` from the repository's `AuthorizationController`, a fresh Release build of the checkout passed both existing tests. An isolated HTTPS process built from the checkout ran the full PKCE flow without applying startup migrations. `GET /v1/me` returned `200` with the test account's PostgreSQL ID and `api-supported-versions: 1.0`, returned `401` for missing or malformed Bearer tokens and an Identity cookie alone, and `GET /v2/me` returned `404` with a valid token. The developer's older running instance still returned `404` at `/connect/authorize`. Expired-token and wrong-audience rejection on the protected route remain unverified.
+- Run `dotnet test FanVerse.slnx --configuration Release --artifacts-path $fanVerseBuildPath` with `FANVERSE_AUTH_TEST_CONNECTION` pointing to a disposable PostgreSQL server to exercise `RefreshTokenTests`. The fixture creates a randomly named database through EF's test schema creation. The disposable server owns cleanup.
+- Ran the one-shot `--Auth:RegisterLocalTestClient=true` command against disposable PostgreSQL. It created a client with refresh permission, added that permission to an older registration while preserving its name and code exchange permission, and left the database row untouched on the third invocation.
+- Cover the three specification cases through the HTTP pipeline. Check that failed logins share the documented public response, produce no token, and do not expose credentials in logs.
+- Reject unregistered redirect URIs, missing or mismatched PKCE verifiers, and attempts to redeem an authorization code twice. Check that a token for a different audience cannot authorize a FanVerse API request.
+- Verify the PostgreSQL store changes with an isolated test database after migration execution is authorized. Use the existing Release build, tests, formatting, and dependency checks to record the rest of the verification evidence.
