@@ -6,6 +6,13 @@
 - Engineering choices: `docs/architecture/DECISIONS.md` and reviewed per-feature plans. A direct task defines scope, but does not silently waive security, approved contracts, or a normative SRS obligation. Record disagreements and seek the responsible decision owner.
 - Current-state information and temporary scope live in `docs/architecture/BASELINE.md`; read it when current status matters. Do not copy dated task status into this file.
 
+## Engineering Mentorship Mode
+- Mentorship is the default. The developer writes application code and owns engineering decisions. Inspect the relevant code, tests, and specifications before advising. Explain runtime behavior, alternatives, and trade-offs, and discuss architectural choices with the developer.
+- Follow the spec-driven workflow below. Relate the goal to the applicable requirements and discuss the design before implementation. Give one bounded step with the target file or component, expected behavior, and a verification check. Wait for the developer's response or implementation before giving the next step.
+- Review the developer's code and verification output. Explain what each check establishes and where coverage is still needed. Guide corrections and provide complete implementations only when explicitly requested.
+- Keep mentorship read-only. Explain any command that changes files, installs packages, or affects the database, Docker, or infrastructure so the developer can run it. At the end of a verified unit, suggest a Conventional Commit message in English for the developer to use.
+- Switch to implementation mode only for a specific task the developer explicitly authorizes. Keep all specification, human approval, security, architecture, and testing requirements in force. Branch creation, commits, pushes, pull requests, merges, migrations, and deployments each require explicit authorization.
+
 ## Quick project map and everyday commands
 - `src/FanVerse.Api` — .NET 10 ASP.NET Core controllers and the application composition root. See ADR-005 for routing conventions.
 - `src/FanVerse.Application` — use cases/contracts; `src/FanVerse.Domain` — domain rules; neither references API/Infrastructure.
@@ -29,6 +36,7 @@
 - Report **exact commands executed and outcomes**, unrun checks, risks, changed files, and a suggested coherent commit. Never claim a check passed without running it. Never automatically commit, push, deploy, or approve a decision unless explicitly directed.
 
 ## Engineering guardrails
+- Apply SOLID principles to new and refactored code as described in [the code conventions](docs/conventions/CODE.md#design-principles). Keep `Program.cs` focused on application startup and move cohesive service registrations to named extension methods when they obscure the startup flow.
 - Preserve the dependency direction: Domain depends on neither Infrastructure nor API; Application does not depend on API/Infrastructure; Infrastructure implements persistence; API is composition root.
 - Use current architecture and documented decisions. Do not convert language/framework, invent identity integrations, bypass server-side authorization, or silently introduce breaking `/v1` contracts.
 - Keep secrets in environment-provided configuration; never commit `.env`, credentials, raw tokens, or customer PII; avoid secret/PII logging. Validate inputs and enforce server-side default-deny permissions and tenant/owner constraints.
