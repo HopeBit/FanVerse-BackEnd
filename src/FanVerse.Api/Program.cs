@@ -24,7 +24,12 @@ builder.Services.AddDbContext<ApplicationDbContext>(options =>
 builder.Services.AddScoped<IUserProfileStore, EfUserProfileStore>();
 
 builder.Services
-    .AddIdentityCore<ApplicationUser>(options => options.User.RequireUniqueEmail = true)
+    .AddIdentityCore<ApplicationUser>(options =>
+    {
+        options.User.RequireUniqueEmail = true;
+        options.SignIn.RequireConfirmedEmail = !builder.Environment.IsDevelopment() ||
+            builder.Configuration.GetValue<bool>("Auth:Registration:Enabled");
+    })
     .AddRoles<IdentityRole<Guid>>()
     .AddEntityFrameworkStores<ApplicationDbContext>()
     .AddSignInManager();
@@ -34,6 +39,7 @@ builder.Services
     .AddIdentityCookies();
 
 builder.Services.AddOpenIddictServices(builder.Configuration, builder.Environment);
+builder.Services.AddAccountRegistration(builder.Configuration, builder.Environment);
 
 var app = builder.Build();
 
@@ -78,6 +84,7 @@ app.UseHttpsRedirection();
 
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 app.MapControllers();
 
 app.Run();

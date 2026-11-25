@@ -1,0 +1,21 @@
+@model string
+
+<h1>Choose your FanVerse password</h1>
+
+@if (ViewData["RegistrationError"] is string error)
+{
+    <p role="alert">@error</p>
+}
+
+<form method="post" action="@Url.Action("Complete", "Registration")">
+    @Html.AntiForgeryToken()
+    <input type="hidden" name="Proof" value="@Model" />
+
+    <label for="password">Password</label>
+    <input id="password" name="Password" type="password" autocomplete="new-password" maxlength="128" required />
+
+    <label for="confirm-password">Confirm password</label>
+    <input id="confirm-password" name="ConfirmPassword" type="password" autocomplete="new-password" maxlength="128" required />
+
+    <button type="submit">Create account</button>
+</form>

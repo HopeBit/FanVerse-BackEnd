@@ -1,4 +1,5 @@
 @model string
+@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
 
 <h1>Sign in to FanVerse</h1>
 <p>The FanVerse app can renew your session automatically after you sign in.</p>
@@ -19,3 +20,8 @@
 
     <button type="submit">Sign in</button>
 </form>
+
+@if (Configuration.GetValue<bool>("Auth:Registration:Enabled"))
+{
+    <p><a href="@Url.Action("Start", "Registration")">Create account</a></p>
+}
