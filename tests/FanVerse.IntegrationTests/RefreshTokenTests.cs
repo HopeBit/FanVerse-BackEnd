@@ -43,7 +43,7 @@ public sealed class RefreshTokenTests
     public async Task Refresh_RotatesOnce_AndRejectsReplayedOrIneligibleGrants()
     {
         using var certificate = CreateCertificate();
-        var race = new RedemptionRace();
+        var race = new DatabaseWriteRace(IsRefreshRedemption);
         var clock = new TestClock();
         await using var app = CreateApp(certificate, clock, race);
         var userId = await SeedAsync(app.Services);
@@ -258,6 +258,35 @@ public sealed class RefreshTokenTests
         var code = await IssueCodeAsync(browser, scopes);
         Assert.Null(code.Value);
         Assert.Equal(Errors.AccessDenied, code.Error);
+    }
+
+    [PostgresFact]
+    public async Task Revoke_WhenTwoRequestsTargetTheSameGrant_BothConfirmRevocation()
+    {
+        using var certificate = CreateCertificate();
+        var race = new DatabaseWriteRace(IsGrantRevocation);
+        await using var app = CreateApp(certificate, new TestClock(), race);
+        var userId = await SeedAsync(app.Services);
+        await using var scope = app.Services.CreateAsyncScope();
+        var authorizations = scope.ServiceProvider.GetRequiredService<IOpenIddictAuthorizationManager>();
+        var grant = await authorizations.CreateAsync(new OpenIddictAuthorizationDescriptor
+        {
+            Subject = userId.ToString(),
+            Status = Statuses.Valid,
+            Type = AuthorizationTypes.AdHoc
+        });
+        var authorizationId = (await authorizations.GetIdAsync(grant))!;
+        var store = scope.ServiceProvider.GetRequiredService<RefreshTokenStore>();
+
+        race.Arm();
+        var results = await Task.WhenAll(
+            store.RevokeAuthorizationAsync(authorizationId, CancellationToken.None).AsTask(),
+            store.RevokeAuthorizationAsync(authorizationId, CancellationToken.None).AsTask());
+
+        Assert.All(results, result => Assert.True(result));
+        Assert.Equal(1, race.Conflicts);
+        Assert.True(await store.RevokeAuthorizationAsync(authorizationId, CancellationToken.None));
+        await AssertGrantStatusAsync(app.Services, authorizationId, Statuses.Revoked);
     }
 
     [PostgresFact]
@@ -602,6 +631,10 @@ public sealed class RefreshTokenTests
             entry.Entity.Status == Statuses.Redeemed && entry.OriginalValues.GetValue<string>(nameof(entry.Entity.Status)) == Statuses.Valid)
         == true;
 
+    private static bool IsGrantRevocation(DbContext? context) => context?.ChangeTracker
+        .Entries<OpenIddictEntityFrameworkCoreAuthorization>()
+        .Any(entry => entry.State == EntityState.Modified && entry.Entity.Status == Statuses.Revoked) == true;
+
     private sealed class RedemptionWriteFault(bool failAfterWrite) : SaveChangesInterceptor
     {
         private int armed = 1;
@@ -640,7 +673,7 @@ public sealed class RefreshTokenTests
         }
     }
 
-    private sealed class RedemptionRace : SaveChangesInterceptor
+    private sealed class DatabaseWriteRace(Func<DbContext?, bool> matchesWrite) : SaveChangesInterceptor
     {
         private readonly TaskCompletionSource bothWritesArrived = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private int writes;
@@ -654,7 +687,7 @@ public sealed class RefreshTokenTests
         public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData,
             InterceptionResult<int> result, CancellationToken cancellationToken = default)
         {
-            if (armed && IsRefreshRedemption(eventData.Context))
+            if (armed && matchesWrite(eventData.Context))
             {
                 if (Interlocked.Increment(ref writes) == 2)
                 {
@@ -670,7 +703,7 @@ public sealed class RefreshTokenTests
         public override ValueTask<InterceptionResult> ThrowingConcurrencyExceptionAsync(ConcurrencyExceptionEventData eventData,
             InterceptionResult result, CancellationToken cancellationToken = default)
         {
-            if (armed && IsRefreshRedemption(eventData.Context))
+            if (armed && matchesWrite(eventData.Context))
             {
                 Interlocked.Increment(ref conflicts);
             }
@@ -686,8 +719,7 @@ public sealed class RefreshTokenTests
         public override ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData,
             InterceptionResult<int> result, CancellationToken cancellationToken = default)
         {
-            if (eventData.Context?.ChangeTracker.Entries<OpenIddictEntityFrameworkCoreAuthorization>()
-                    .Any(entry => entry.State == EntityState.Modified && entry.Entity.Status == Statuses.Revoked) == true)
+            if (IsGrantRevocation(eventData.Context))
             {
                 Triggered = true;
                 throw new InvalidOperationException("Test fault before authorization revocation.");

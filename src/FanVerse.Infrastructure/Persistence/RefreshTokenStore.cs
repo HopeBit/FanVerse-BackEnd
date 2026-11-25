@@ -1,4 +1,6 @@
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using OpenIddict.Abstractions;
 using OpenIddict.Core;
 using OpenIddict.EntityFrameworkCore.Models;
 using static OpenIddict.Abstractions.OpenIddictConstants;
@@ -57,16 +59,34 @@ public sealed class RefreshTokenStore(IServiceScopeFactory scopeFactory)
         await using var scope = scopeFactory.CreateAsyncScope();
         var authorizations = scope.ServiceProvider
             .GetRequiredService<OpenIddictAuthorizationManager<OpenIddictEntityFrameworkCoreAuthorization>>();
-        var authorization = await authorizations.FindByIdAsync(authorizationId, cancellationToken);
+        var store = scope.ServiceProvider
+            .GetRequiredService<IOpenIddictAuthorizationStore<OpenIddictEntityFrameworkCoreAuthorization>>();
+        // Load a scope-local entity so this write cannot mutate OpenIddict's shared cached entity.
+        var authorization = await store.FindByIdAsync(authorizationId, cancellationToken);
         if (authorization is null)
         {
             return false;
         }
 
-        if (!await authorizations.HasStatusAsync(authorization, Statuses.Revoked, cancellationToken))
+        if (await authorizations.HasStatusAsync(authorization, Statuses.Revoked, cancellationToken))
         {
-            authorization.Status = Statuses.Revoked;
+            return true;
+        }
+
+        authorization.Status = Statuses.Revoked;
+        try
+        {
             await authorizations.UpdateAsync(authorization, cancellationToken);
+        }
+        catch (ConcurrencyException)
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var alreadyRevoked = await db.Set<OpenIddictEntityFrameworkCoreAuthorization>()
+                .AnyAsync(grant => grant.Id == authorizationId && grant.Status == Statuses.Revoked, cancellationToken);
+            if (!alreadyRevoked)
+            {
+                throw;
+            }
         }
 
         return true;
