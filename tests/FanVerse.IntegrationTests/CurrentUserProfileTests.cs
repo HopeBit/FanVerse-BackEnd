@@ -51,8 +51,12 @@ public sealed class CurrentUserProfileTests
         using var second = CreateAuthenticatedClient(address, certificate, secondId);
         using var missingAccount = CreateAuthenticatedClient(address, certificate, Guid.NewGuid());
         using var expired = CreateAuthenticatedClient(address, certificate, firstId, expired: true);
+        using var wrongIssuer = CreateAuthenticatedClient(address, certificate, firstId, issuer: "https://other.example.test/");
+        using var wrongAudience = CreateAuthenticatedClient(address, certificate, firstId, audience: "other-api");
+        using var untrustedCertificate = CreateCertificate();
+        using var untrustedSignature = CreateAuthenticatedClient(address, certificate, firstId, signingCertificate: untrustedCertificate);
 
-        foreach (var client in new[] { anonymous, missingAccount, expired })
+        foreach (var client in new[] { anonymous, missingAccount, expired, wrongIssuer, wrongAudience, untrustedSignature })
         {
             using var read = await client.GetAsync("/v1/me");
             using var write = await PatchAsync(client, """{"locale":"en"}""");
@@ -162,19 +166,20 @@ public sealed class CurrentUserProfileTests
         Assert.Equal("string", fields.GetProperty("locale").GetProperty("type").GetString());
     }
 
-    private static HttpClient CreateAuthenticatedClient(string address, X509Certificate2 certificate, Guid userId, bool expired = false)
+    private static HttpClient CreateAuthenticatedClient(string address, X509Certificate2 certificate, Guid userId,
+        bool expired = false, string issuer = TestIssuer, string audience = "fanverse-api", X509Certificate2? signingCertificate = null)
     {
         var issued = DateTime.UtcNow.AddMinutes(expired ? -30 : -1);
         var token = new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
         {
-            Issuer = TestIssuer,
-            Audience = "fanverse-api",
+            Issuer = issuer,
+            Audience = audience,
             Claims = new Dictionary<string, object> { ["sub"] = userId.ToString() },
             TokenType = "at+jwt",
             IssuedAt = issued,
             NotBefore = issued,
             Expires = issued.AddMinutes(15),
-            SigningCredentials = new X509SigningCredentials(certificate, SecurityAlgorithms.RsaSha256)
+            SigningCredentials = new X509SigningCredentials(signingCertificate ?? certificate, SecurityAlgorithms.RsaSha256)
         });
         var client = CreateClient(address, certificate, useCookies: false);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);

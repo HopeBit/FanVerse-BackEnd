@@ -13,6 +13,18 @@ jobs:
     name: Build, test, format, NuGet audit (.NET 10)
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: fanverse-ci-fixture
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7 (GitHub tag resolved 2026-11-20)
@@ -29,11 +41,30 @@ jobs:
       - name: Build
         run: dotnet build FanVerse.slnx --configuration Release --no-restore
       - name: Test
-        run: dotnet test FanVerse.slnx --configuration Release --no-build
+        env:
+          FANVERSE_AUTH_TEST_CONNECTION: Host=127.0.0.1;Port=${{ job.services.postgres.ports[5432] }};Database=postgres;Username=postgres;Password=fanverse-ci-fixture
+        run: dotnet test FanVerse.slnx --configuration Release --no-build --logger "trx;LogFileName=backend.trx" --results-directory TestResults
+      - name: Verify all backend tests ran
+        shell: python
+        run: |
+          import xml.etree.ElementTree as ET
+
+          counters = ET.parse("TestResults/backend.trx").find(".//{*}Counters")
+          if counters is None or int(counters.attrib["executed"]) == 0 or counters.attrib["notExecuted"] != "0":
+              raise SystemExit("The backend test run was empty or skipped tests.")
       - name: Verify C# whitespace formatting
         run: dotnet format whitespace FanVerse.slnx --verify-no-changes --no-restore
       - name: Report direct and transitive package vulnerabilities (informational; restore is the gate)
         run: dotnet package list --project FanVerse.slnx --vulnerable --include-transitive --no-restore
+      - name: Publish the API contract and verification report
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: backend-api-v1
+          if-no-files-found: error
+          path: |
+            docs/api/auth-v1.openapi.yaml
+            docs/api/sprint-01.md
+            TestResults/backend.trx
 
   secrets:
     name: Scan checked-out repository for secrets
@@ -51,5 +82,5 @@ jobs:
           exit-code: '1'
           format: 'table'
 
-# This workflow does not exercise real PostgreSQL integration tests, review DB migrations,
-# scan Git history, or certify production readiness. See docs/quality/CI_SECURITY.md.
+# Integration tests use a disposable PostgreSQL service. See docs/quality/CI_SECURITY.md
+# for the limits of the schema, secret scanning and production checks.

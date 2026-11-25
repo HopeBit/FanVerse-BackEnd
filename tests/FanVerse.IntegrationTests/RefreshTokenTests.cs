@@ -40,6 +40,43 @@ public sealed class RefreshTokenTests
     private readonly string password = CreatePassword();
 
     [PostgresFact]
+    public async Task Exchange_WhenPkceVerifierIsMissingOrWrong_RejectsTheCode()
+    {
+        using var certificate = CreateCertificate();
+        await using var app = CreateApp(certificate, new TestClock());
+        await SeedAsync(app.Services);
+        await app.StartAsync();
+
+        var address = GetAddress(app);
+        using var browser = CreateClient(address, certificate, useCookies: true);
+        using var api = CreateClient(address, certificate, useCookies: false);
+        await SignInAsync(browser);
+
+        var missingVerifier = await IssueCodeAsync(browser, Scopes.OpenId, ClientId);
+        Assert.Null(missingVerifier.Error);
+        Assert.NotNull(missingVerifier.Value);
+        using var missing = await PostAsync(api, "/connect/token", new Dictionary<string, string>
+        {
+            ["grant_type"] = "authorization_code",
+            ["client_id"] = ClientId,
+            ["redirect_uri"] = Callback,
+            ["code"] = missingVerifier.Value
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, missing.StatusCode);
+        var missingBody = await missing.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(Errors.InvalidRequest, missingBody.GetProperty("error").GetString());
+        AssertNoTokens(missingBody);
+
+        var wrongVerifier = await IssueCodeAsync(browser, Scopes.OpenId, ClientId);
+        using var wrong = await ExchangeCodeAsync(api,
+            (wrongVerifier.Value, wrongVerifier.Error, WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(32))));
+        await AssertInvalidGrantAsync(wrong);
+
+        var valid = await IssueTokensAsync(browser, api, Scopes.OpenId);
+        Assert.Equal(HttpStatusCode.OK, await GetProfileStatusAsync(api, valid));
+    }
+
+    [PostgresFact]
     public async Task Refresh_RotatesOnce_AndRejectsReplayedOrIneligibleGrants()
     {
         using var certificate = CreateCertificate();

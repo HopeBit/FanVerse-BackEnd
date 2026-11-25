@@ -1,7 +1,7 @@
 # CI quality and security checks
 
 ## What the workflow actually gates
-- Build/test/whitespace formatting run on the .NET 10 solution, no Docker required.
+- Build, tests and whitespace checks run on the .NET 10 solution. The GitHub-hosted runner starts a disposable PostgreSQL 17 service for HTTPS integration tests. The test step injects `FANVERSE_AUTH_TEST_CONNECTION` for that job only. The subsequent TRX check fails if no tests ran or any were skipped. A successful job uploads the OpenAPI contract, API guide and TRX report in the `backend-api-v1` artifact. [GitHub Actions PostgreSQL services](https://docs.github.com/en/actions/tutorials/use-containerized-services/create-postgresql-service-containers)
 - `dotnet tool restore` plus `dotnet tool run dotnet-ef -- --version` check the **project-local** `dotnet-ef 10.0.14` manifest on a runner. Hosted CI execution remains unverified; local results belong in the dated baseline or task evidence.
 - `dotnet package list ... --vulnerable --include-transitive --no-restore` is a **report**, not a guaranteed failure condition when a vulnerability exists.
 - The actual dependency gate is `dotnet restore` with root `Directory.Build.props` (`NuGetAudit=true`, `NuGetAuditMode=all`, `NuGetAuditLevel=low` and `WarningsAsErrors` for `NU1903` high, `NU1904` critical). `NU1900` **also blocks in GitHub CI** (the `CI=true` environment) if the vulnerability feed cannot be reached. On a developer machine it remains a warning to accommodate limited/offline connectivity; do not call a failed audit clean.
@@ -19,7 +19,7 @@ Official advisory: https://github.com/aquasecurity/trivy/security/advisories/GHS
 3. A working vulnerability source is required; passing restores cannot prove an empty advisory database is accurate. CI and local .NET tests have **not** been executed in the developer's checkout by this kit generator.
 
 ## Not covered yet
-No full PostgreSQL integration coverage, migrations rollout validation, Docker image vulnerability scan, SBOM, Git history scan, branch protections, SAST, vulnerability-alert remediation SLA, or production release certification. Add only with owners, verified tooling and controlled PRs.
+The PostgreSQL tests use isolated databases created from the current EF model. Migration rollout validation, delivery through the staging SMTP provider, and deployed mobile callbacks require separate evidence. Docker image vulnerability scanning, SBOM, Git history scanning, branch protections, SAST and production release certification are outside these checks.
 
 ## Environment setup
 - The optional `scripts/codex-cloud-setup.sh` restores tools and the solution, but has **not** been executed in a Codex Cloud environment. It never runs migrations or requires `.env`.

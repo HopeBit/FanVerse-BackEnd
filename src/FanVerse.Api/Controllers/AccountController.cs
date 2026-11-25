@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace FanVerse.Api.Controllers;
 
-public  class AccountController(
+public class AccountController(
     UserManager<ApplicationUser> userManager,
     SignInManager<ApplicationUser> signInManager) : Controller
 {

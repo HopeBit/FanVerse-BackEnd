@@ -22,3 +22,7 @@ Both actions use the OpenIddict Bearer validation scheme. The validated `sub` id
 - A PATCH with both fields is atomic. If either field is invalid, the full patch is rejected. Concurrent updates to distinct fields preserve both changes. When two updates set the same field, the later database update takes effect.
 
 Preferred team, fan interests, and onboarding role selection remain open under `FR-IAM-02`. Privileged roles and organization membership follow the [authorization proposal](../003-role-authorization/spec.md).
+
+## Sprint 02 profile acceptance
+
+The working fields for [BE-02](https://app.clickup.com/t/z8rctey0xe) are the existing approved `displayName` and `locale`. Acceptance evidence should include a new access token for the same account, a two-account ownership check, invalid input, and the migration for the stored fields. Ask the Product Manager to confirm the fields for this sprint. Preferred team and interests require defined source identifiers and a reviewed change to the profile schema and API before implementation.

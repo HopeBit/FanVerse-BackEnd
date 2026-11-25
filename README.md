@@ -1,6 +1,6 @@
 # FanVerse backend
 
-.NET 10 API using ASP.NET Core Identity, OpenIddict, and PostgreSQL. The backend supports email and password sign-in, token renewal, and reading and updating the current account's profile. [Sprint 01 API reference](docs/api/sprint-01.md)
+.NET 10 API using ASP.NET Core Identity, OpenIddict, and PostgreSQL. The backend supports email-first registration, browser sign-in, token renewal, app and browser sign-out, and the current account's profile. [API guide](docs/api/sprint-01.md) · [OpenAPI v1](docs/api/auth-v1.openapi.yaml) · [Staging runbook](docs/setup/AUTH_STAGING.md)
 
 ## Run locally with Docker
 
@@ -16,7 +16,7 @@ To run the API outside Docker, provide `ConnectionStrings__DefaultConnection` as
 
 ## Verify
 
-Run `dotnet test FanVerse.slnx` to build the solution and check the Identity schema and migration metadata. Set `FANVERSE_AUTH_TEST_CONNECTION` to a disposable PostgreSQL server to include the HTTPS authentication and profile tests. [Integration test evidence](specs/002-user-profile/verification.md)
+Run `dotnet test FanVerse.slnx` to build and test the solution. Set `FANVERSE_AUTH_TEST_CONNECTION` to a disposable PostgreSQL server to run the HTTPS authentication and profile integration tests. Backend CI provisions a PostgreSQL service and publishes the API contract and TRX report when the job passes. [Integration test evidence](specs/004-account-lifecycle/verification.md)
 
 ## Development workflow
 
