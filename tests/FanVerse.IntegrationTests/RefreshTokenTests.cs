@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Data.Common;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -6,7 +7,6 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using Microsoft.AspNetCore;
 using FanVerse.Infrastructure.Identity;
 using FanVerse.Infrastructure.Persistence;
@@ -290,6 +290,148 @@ public sealed class RefreshTokenTests
     }
 
     [PostgresFact]
+    public async Task Revoke_WhenDatabaseWriteFails_ReportsFailureAndLeavesGrantUsable()
+    {
+        using var certificate = CreateCertificate();
+        var fault = new RevocationWriteFault();
+        await using var app = CreateApp(certificate, new TestClock(), fault);
+        await SeedAsync(app.Services);
+        await app.StartAsync();
+        using var browser = CreateClient(GetAddress(app), certificate, useCookies: true);
+        using var api = CreateClient(GetAddress(app), certificate, useCookies: false);
+        await SignInAsync(browser);
+        var tokens = await IssueTokensAsync(browser, api, "openid offline_access");
+
+        using var response = await RevokeAsync(api, tokens.GetProperty("refresh_token").GetString()!);
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(Errors.ServerError, body.GetProperty("error").GetString());
+        Assert.True(fault.Triggered);
+        Assert.Equal(HttpStatusCode.OK, await GetProfileStatusAsync(api, tokens));
+    }
+
+    [PostgresTheory]
+    [InlineData("refresh_token", false)]
+    [InlineData("refresh_token", true)]
+    [InlineData("access_token", false)]
+    public async Task Revoke_ClosesOnlyThePresentedGrant(string tokenName, bool rotateBeforeRevocation)
+    {
+        using var certificate = CreateCertificate();
+        await using var app = CreateApp(certificate, new TestClock());
+        await SeedAsync(app.Services);
+        await app.StartAsync();
+        using var browser = CreateClient(GetAddress(app), certificate, useCookies: true);
+        using var api = CreateClient(GetAddress(app), certificate, useCookies: false);
+        await SignInAsync(browser);
+        var accessOnly = tokenName == "access_token";
+        var owner = accessOnly ? CodeOnlyClientId : ClientId;
+        var issued = await IssueTokensAsync(browser, api, accessOnly ? "openid" : "openid offline_access", owner);
+        var presentedToken = issued.GetProperty(tokenName).GetString()!;
+        var independent = await IssueTokensAsync(browser, api, "openid offline_access");
+        var active = issued;
+        if (rotateBeforeRevocation)
+        {
+            using var refresh = await RefreshAsync(api, presentedToken);
+            Assert.Equal(HttpStatusCode.OK, refresh.StatusCode);
+            active = await refresh.Content.ReadFromJsonAsync<JsonElement>();
+        }
+
+        using var wrongClient = await RevokeAsync(api, presentedToken, OtherClientId);
+        Assert.Equal(HttpStatusCode.OK, wrongClient.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, await GetProfileStatusAsync(api, active));
+        if (rotateBeforeRevocation)
+        {
+            // Check that the request from the wrong client did not revoke the rotated refresh token.
+            using var refresh = await RefreshAsync(api, active.GetProperty("refresh_token").GetString()!);
+            Assert.Equal(HttpStatusCode.OK, refresh.StatusCode);
+            active = await refresh.Content.ReadFromJsonAsync<JsonElement>();
+        }
+
+        using var revoked = await RevokeAsync(api, presentedToken, owner);
+        using var repeated = await RevokeAsync(api, presentedToken, owner);
+        Assert.Equal(HttpStatusCode.OK, revoked.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, repeated.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, await GetProfileStatusAsync(api, issued));
+        Assert.Equal(HttpStatusCode.Unauthorized, await GetProfileStatusAsync(api, active));
+        if (!accessOnly)
+        {
+            using var denied = await RefreshAsync(api, active.GetProperty("refresh_token").GetString()!);
+            await AssertInvalidGrantAsync(denied);
+        }
+
+        Assert.Equal(HttpStatusCode.OK, await GetProfileStatusAsync(api, independent));
+        using var independentRefresh = await RefreshAsync(api, independent.GetProperty("refresh_token").GetString()!);
+        Assert.Equal(HttpStatusCode.OK, independentRefresh.StatusCode);
+    }
+
+    [PostgresFact]
+    public async Task Revoke_WhenRefreshIsInFlight_InvalidatesAnySuccessorTokens()
+    {
+        using var certificate = CreateCertificate();
+        var pause = new PausedRedemption();
+        await using var app = CreateApp(certificate, new TestClock(), pause);
+        await SeedAsync(app.Services);
+        await app.StartAsync();
+        using var browser = CreateClient(GetAddress(app), certificate, useCookies: true);
+        using var api = CreateClient(GetAddress(app), certificate, useCookies: false);
+        await SignInAsync(browser);
+        var issued = await IssueTokensAsync(browser, api, "openid offline_access");
+
+        var refresh = RefreshAsync(api, issued.GetProperty("refresh_token").GetString()!);
+        try
+        {
+            await pause.WaitForRedemptionAsync();
+            using var revoked = await RevokeAsync(api, issued.GetProperty("access_token").GetString()!);
+            Assert.Equal(HttpStatusCode.OK, revoked.StatusCode);
+        }
+        finally
+        {
+            pause.Resume();
+        }
+
+        using var response = await refresh;
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var rotated = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(HttpStatusCode.Unauthorized, await GetProfileStatusAsync(api, rotated));
+        using var denied = await RefreshAsync(api, rotated.GetProperty("refresh_token").GetString()!);
+        await AssertInvalidGrantAsync(denied);
+    }
+
+    [PostgresFact]
+    public async Task Profile_WhenGrantStatusChangesOutsideTheApi_UsesCommittedDatabaseState()
+    {
+        using var certificate = CreateCertificate();
+        var probe = new GrantQueryProbe();
+        await using var app = CreateApp(certificate, new TestClock(), probe);
+        await SeedAsync(app.Services);
+        await app.StartAsync();
+        using var browser = CreateClient(GetAddress(app), certificate, useCookies: true);
+        using var api = CreateClient(GetAddress(app), certificate, useCookies: false);
+        await SignInAsync(browser);
+        var issued = await IssueTokensAsync(browser, api, "openid offline_access");
+        var grant = await ReadRefreshStateAsync(app.Services);
+
+        var before = probe.Reads;
+        Assert.Equal(HttpStatusCode.OK, await GetProfileStatusAsync(api, issued));
+        Assert.Equal(before + 1, probe.Reads);
+
+        probe.FailReads = true;
+        Assert.Equal(HttpStatusCode.InternalServerError, await GetProfileStatusAsync(api, issued));
+        probe.FailReads = false;
+
+        // Update the grant without notifying OpenIddict, as a separate API process would.
+        await using var scope = app.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var updated = await db.Set<OpenIddictEntityFrameworkCoreAuthorization>()
+            .Where(authorization => authorization.Id == grant.AuthorizationId)
+            .ExecuteUpdateAsync(properties => properties.SetProperty(authorization => authorization.Status, Statuses.Revoked));
+        Assert.Equal(1, updated);
+        Assert.Equal(HttpStatusCode.Unauthorized, await GetProfileStatusAsync(api, issued));
+        using var denied = await RefreshAsync(api, issued.GetProperty("refresh_token").GetString()!);
+        await AssertInvalidGrantAsync(denied);
+    }
+
+    [PostgresFact]
     public async Task Replay_WhenGrantRevocationFails_RejectsAndLogsTheFailureWithoutCredentials()
     {
         using var certificate = CreateCertificate();
@@ -378,7 +520,7 @@ public sealed class RefreshTokenTests
     }
 
     private static WebApplication CreateApp(
-        X509Certificate2 certificate, TestClock clock, SaveChangesInterceptor? interceptor = null,
+        X509Certificate2 certificate, TestClock clock, IInterceptor? interceptor = null,
         bool saveAfterFailedRefresh = false, ILoggerProvider? logs = null)
     {
         var builder = CreateBuilder(certificate, "fanverse_auth_test", interceptor);
@@ -440,6 +582,7 @@ public sealed class RefreshTokenTests
                 {
                     Permissions.Endpoints.Authorization,
                     Permissions.Endpoints.Token,
+                    Permissions.Endpoints.Revocation,
                     Permissions.GrantTypes.AuthorizationCode,
                     Permissions.ResponseTypes.Code
                 }
@@ -458,7 +601,8 @@ public sealed class RefreshTokenTests
     private async Task SignInAsync(HttpClient browser)
     {
         var path = QueryHelpers.AddQueryString("/account/login", "returnUrl", "/connect/authorize");
-        var fields = await ReadHiddenFieldsAsync(browser, path);
+        using var loginPage = await browser.GetAsync(path);
+        var fields = await ReadHiddenFieldsAsync(loginPage);
         fields["email"] = Email;
         fields["password"] = password;
         var antiforgery = fields[AntiforgeryField];
@@ -470,22 +614,24 @@ public sealed class RefreshTokenTests
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
     }
 
-    private static async Task<JsonElement> IssueTokensAsync(HttpClient browser, HttpClient api, string scopes)
+    private static async Task<JsonElement> IssueTokensAsync(
+        HttpClient browser, HttpClient api, string scopes, string clientId = ClientId)
     {
-        var code = await IssueCodeAsync(browser, scopes);
-        using var result = await ExchangeCodeAsync(api, code);
+        var code = await IssueCodeAsync(browser, scopes, clientId);
+        using var result = await ExchangeCodeAsync(api, code, clientId);
         Assert.Equal(HttpStatusCode.OK, result.StatusCode);
         return await result.Content.ReadFromJsonAsync<JsonElement>();
     }
 
-    private static Task<HttpResponseMessage> ExchangeCodeAsync(HttpClient api, (string? Value, string? Error, string Verifier) code)
+    private static Task<HttpResponseMessage> ExchangeCodeAsync(
+        HttpClient api, (string? Value, string? Error, string Verifier) code, string clientId = ClientId)
     {
         Assert.True(string.IsNullOrEmpty(code.Error));
         Assert.False(string.IsNullOrEmpty(code.Value));
         return PostAsync(api, "/connect/token", new Dictionary<string, string>
         {
             ["grant_type"] = "authorization_code",
-            ["client_id"] = ClientId,
+            ["client_id"] = clientId,
             ["redirect_uri"] = Callback,
             ["code"] = code.Value!,
             ["code_verifier"] = code.Verifier
@@ -493,9 +639,9 @@ public sealed class RefreshTokenTests
     }
 
     private static async Task<(string? Value, string? Error, string Verifier)> IssueCodeAsync(
-        HttpClient browser, string scopes)
+        HttpClient browser, string scopes, string clientId = ClientId)
     {
-        var (url, state, verifier) = CreateAuthorizationRequest(scopes, ClientId);
+        var (url, state, verifier) = CreateAuthorizationRequest(scopes, clientId);
         using var authorization = await browser.GetAsync(url);
         Assert.Equal(HttpStatusCode.Redirect, authorization.StatusCode);
         var callback = authorization.Headers.Location!;
@@ -548,6 +694,21 @@ public sealed class RefreshTokenTests
         AssertNoTokens(json);
     }
 
+    private static Task<HttpResponseMessage> RevokeAsync(HttpClient api, string token, string clientId = ClientId) =>
+        PostAsync(api, "/connect/revoke", new Dictionary<string, string>
+        {
+            ["client_id"] = clientId,
+            ["token"] = token
+        });
+
+    private static async Task<HttpStatusCode> GetProfileStatusAsync(HttpClient api, JsonElement tokens)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/v1/me");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", tokens.GetProperty("access_token").GetString());
+        using var response = await api.SendAsync(request);
+        return response.StatusCode;
+    }
+
     private static void AssertNoTokens(JsonElement response)
     {
         Assert.False(response.TryGetProperty("access_token", out _));
@@ -590,21 +751,6 @@ public sealed class RefreshTokenTests
             .Select(token => token.ExpirationDate)
             .Distinct()
             .CountAsync();
-    }
-
-    private static async Task<Dictionary<string, string>> ReadHiddenFieldsAsync(HttpClient client, string path)
-    {
-        using var response = await client.GetAsync(path);
-        return await ReadHiddenFieldsAsync(response);
-    }
-
-    private static async Task<Dictionary<string, string>> ReadHiddenFieldsAsync(HttpResponseMessage response)
-    {
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var html = await response.Content.ReadAsStringAsync();
-        return Regex.Matches(html, """<input\b(?=[^>]*\btype="hidden")(?=[^>]*\bname="(?<name>[^"]+)")(?=[^>]*\bvalue="(?<value>[^"]*)")[^>]*>""")
-            .ToDictionary(match => WebUtility.HtmlDecode(match.Groups["name"].Value),
-                match => WebUtility.HtmlDecode(match.Groups["value"].Value));
     }
 
     private static async Task<HttpResponseMessage> PostAsync(HttpClient client, string path, Dictionary<string, string> fields)
@@ -723,6 +869,49 @@ public sealed class RefreshTokenTests
             {
                 Triggered = true;
                 throw new InvalidOperationException("Test fault before authorization revocation.");
+            }
+
+            return ValueTask.FromResult(result);
+        }
+    }
+
+    private sealed class PausedRedemption : SaveChangesInterceptor
+    {
+        private readonly TaskCompletionSource reached = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource resume = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task WaitForRedemptionAsync() => reached.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        public void Resume() => resume.TrySetResult();
+
+        public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData,
+            InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            if (IsRefreshRedemption(eventData.Context))
+            {
+                reached.TrySetResult();
+                await resume.Task.WaitAsync(TimeSpan.FromSeconds(10), cancellationToken);
+            }
+
+            return result;
+        }
+    }
+
+    private sealed class GrantQueryProbe : DbCommandInterceptor
+    {
+        public int Reads { get; private set; }
+        public bool FailReads { get; set; }
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command,
+            CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+        {
+            if (command.CommandText.Contains("\"OpenIddictAuthorizations\"", StringComparison.Ordinal))
+            {
+                Reads++;
+                if (FailReads)
+                {
+                    throw new InvalidOperationException("Test fault while reading the authorization state.");
+                }
             }
 
             return ValueTask.FromResult(result);

@@ -1,0 +1,22 @@
+@model OpenIddict.Abstractions.OpenIddictRequest
+@using static OpenIddict.Abstractions.OpenIddictConstants
+
+<h1>Sign out of FanVerse?</h1>
+
+<form method="post" action="@Url.Action("Confirm", "Logout")">
+    @Html.AntiForgeryToken()
+    @foreach (var (name, value) in new[]
+    {
+        (Parameters.ClientId, Model.ClientId),
+        (Parameters.IdTokenHint, Model.IdTokenHint),
+        (Parameters.PostLogoutRedirectUri, Model.PostLogoutRedirectUri),
+        (Parameters.State, Model.State)
+    })
+    {
+        if (!string.IsNullOrEmpty(value))
+        {
+            <input type="hidden" name="@name" value="@value" />
+        }
+    }
+    <button type="submit">Sign out</button>
+</form>

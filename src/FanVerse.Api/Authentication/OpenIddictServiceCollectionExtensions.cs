@@ -24,13 +24,17 @@ public static class OpenIddictServiceCollectionExtensions
             .AddOpenIddict()
             .AddCore(options =>
             {
+                // Revocation must be visible to token validation on every API replica.
+                options.DisableEntityCaching();
                 options.UseEntityFrameworkCore()
                     .UseDbContext<ApplicationDbContext>();
             })
             .AddServer(options =>
             {
                 options.SetAuthorizationEndpointUris("connect/authorize")
+                    .SetEndSessionEndpointUris("connect/logout")
                     .SetTokenEndpointUris("connect/token")
+                    .SetRevocationEndpointUris("connect/revoke")
                     .AllowAuthorizationCodeFlow()
                     .AllowRefreshTokenFlow()
                     .RequireProofKeyForCodeExchange()
@@ -48,6 +52,21 @@ public static class OpenIddictServiceCollectionExtensions
                     .AddFilter<RequireTokenStorageEnabled>()
                     .UseScopedHandler<RefreshTokenRedemption>()
                     .SetOrder(OpenIddictServerHandlers.Protection.ValidateTokenEntry.Descriptor.Order - 500));
+
+                options.RemoveEventHandler(OpenIddictServerHandlers.Protection.ValidateTokenEntry.Descriptor);
+                options.Services.AddScoped<OpenIddictServerHandlers.Protection.ValidateTokenEntry>();
+                options.AddEventHandler<ValidateTokenContext>(handler => handler
+                    .AddFilter<RequireDegradedModeDisabled>()
+                    .AddFilter<RequireTokenStorageEnabled>()
+                    .AddFilter<RequireTokenIdResolved>()
+                    .UseScopedHandler<SessionRevocation>()
+                    .SetOrder(OpenIddictServerHandlers.Protection.ValidateTokenEntry.Descriptor.Order));
+
+                options.RemoveEventHandler(OpenIddictServerHandlers.Revocation.RevokeToken.Descriptor);
+                options.AddEventHandler<HandleRevocationRequestContext>(handler => handler
+                    .AddFilter<RequireDegradedModeDisabled>()
+                    .UseScopedHandler<SessionRevocation>()
+                    .SetOrder(OpenIddictServerHandlers.Revocation.RevokeToken.Descriptor.Order));
 
                 options.RemoveEventHandler(OpenIddictServerHandlers.RedeemTokenEntry.Descriptor);
                 options.Services.AddScoped<OpenIddictServerHandlers.RedeemTokenEntry>();
@@ -70,7 +89,8 @@ public static class OpenIddictServiceCollectionExtensions
                 });
 
                 options.UseAspNetCore()
-                    .EnableAuthorizationEndpointPassthrough();
+                    .EnableAuthorizationEndpointPassthrough()
+                    .EnableEndSessionEndpointPassthrough();
 
                 if (environment.IsDevelopment())
                 {
@@ -91,6 +111,7 @@ public static class OpenIddictServiceCollectionExtensions
             {
                 options.UseLocalServer();
                 options.AddAudiences("fanverse-api");
+                options.EnableAuthorizationEntryValidation();
                 options.UseAspNetCore();
             });
 

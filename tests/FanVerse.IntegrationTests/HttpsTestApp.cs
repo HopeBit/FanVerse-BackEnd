@@ -1,6 +1,7 @@
 using System.Net;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using System.Text.RegularExpressions;
 using FanVerse.Api.Authentication;
 using FanVerse.Api.Controllers;
 using FanVerse.Api.Versioning;
@@ -80,6 +81,15 @@ internal static class HttpsTestApp
         {
             BaseAddress = new Uri(address)
         };
+
+    public static async Task<Dictionary<string, string>> ReadHiddenFieldsAsync(HttpResponseMessage response)
+    {
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var html = await response.Content.ReadAsStringAsync();
+        return Regex.Matches(html, """<input\b(?=[^>]*\btype="hidden")(?=[^>]*\bname="(?<name>[^"]+)")(?=[^>]*\bvalue="(?<value>[^"]*)")[^>]*>""")
+            .ToDictionary(match => WebUtility.HtmlDecode(match.Groups["name"].Value),
+                match => WebUtility.HtmlDecode(match.Groups["value"].Value));
+    }
 
     public static X509Certificate2 CreateCertificate()
     {

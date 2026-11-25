@@ -31,6 +31,31 @@ grant_type=refresh_token&client_id=fanverse-local&refresh_token=<current_refresh
 
 An `invalid_grant` response requires a fresh authorization. These examples use the Development client. [Auth contract and verification](../../specs/001-auth-foundation/plan.md)
 
+## Revoke the current app session
+
+A registered client with revocation permission sends a refresh token or an access token issued to that client.
+
+```http
+POST /connect/revoke HTTP/1.1
+Host: localhost:7274
+Content-Type: application/x-www-form-urlencoded
+
+client_id=fanverse-local&token=<session_token>
+```
+
+Once revocation commits, new API requests and token renewals for that grant are denied. The account's other grants stay usable. HTTP 200 also covers an invalid or previously revoked token and an otherwise valid token presented by the wrong client. A server error means the client cannot assume revocation succeeded. The browser cookie has a separate end-session flow.
+
+## End the browser session
+
+Open `/connect/logout` in the system browser. Include the registered client ID, a registered post-logout callback, and a fresh state value when the app needs a callback. The client can also pass its ID token as `id_token_hint`. The server displays a confirmation page. Submitting the form clears the Identity cookie and returns state to the registered callback. A standalone browser visit ends at FanVerse's signed-out page.
+
+```http
+GET /connect/logout?client_id=fanverse-local&post_logout_redirect_uri=http%3A%2F%2F127.0.0.1%3A7777%2Fsigned-out&state=<logout_state> HTTP/1.1
+Host: localhost:7274
+```
+
+For sign-out from both the browser and the mobile app, wait for confirmation in the browser, verify state in the callback, and call `POST /connect/revoke` before removing the app's tokens. Refresh the Development client registration to provision the logout permission and loopback callback. Production app callbacks must be registered for their respective clients.
+
 ## Version 1 profile
 
 | Method and path | Authentication | Response |
