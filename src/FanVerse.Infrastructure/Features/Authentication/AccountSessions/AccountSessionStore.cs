@@ -11,19 +11,23 @@ namespace FanVerse.Infrastructure.Features.Authentication.AccountSessions;
 public sealed class AccountSessionStore(
     ApplicationDbContext db,
     UserManager<ApplicationUser> users,
+    SignInManager<ApplicationUser> signIn,
     IdentityErrorDescriber errors,
+    MobileAccountCredentials mobileAccounts,
     TimeProvider clock)
 {
     public static bool CanRecover(ApplicationUser user) =>
         user is { EmailConfirmed: true, Email.Length: > 0, PasswordHash.Length: > 0 };
 
     public async ValueTask<bool> CreateAuthorizationAsync(
-        Guid userId, string stamp, Func<ValueTask> createAuthorization, CancellationToken cancellationToken)
+        Guid userId, string stamp, Func<ValueTask> createAuthorization, CancellationToken cancellationToken,
+        bool requireMobileEligibility = false)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var rows = await UserForUpdate(db, userId).AsNoTracking().ToListAsync(cancellationToken);
         var user = rows.SingleOrDefault();
-        if (user is null || !string.Equals(user.SecurityStamp, stamp, StringComparison.Ordinal))
+        if (user is null || !string.Equals(user.SecurityStamp, stamp, StringComparison.Ordinal) ||
+            (requireMobileEligibility && !await mobileAccounts.IsEligibleAsync(user, cancellationToken)))
         {
             return false;
         }
@@ -53,6 +57,36 @@ public sealed class AccountSessionStore(
         await RevokeUserSessionsAsync(user.Id, "password_reset", cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return (result, user.Email);
+    }
+
+    public async Task<bool> RevokeAllOpenIddictAsync(Guid userId, string authorizationId, string clientId,
+        string password, CancellationToken cancellationToken)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var user = (await UserForUpdate(db, userId).ToListAsync(cancellationToken)).SingleOrDefault();
+        if (user is null || !await mobileAccounts.IsEligibleAsync(user, cancellationToken) ||
+            !await db.Set<OpenIddictEntityFrameworkCoreAuthorization>().AnyAsync(grant =>
+                grant.Id == authorizationId && grant.Subject == userId.ToString() && grant.Status == Statuses.Valid &&
+                grant.Application != null && grant.Application.ClientId == clientId, cancellationToken))
+        {
+            return false;
+        }
+
+        var confirmation = await signIn.CheckPasswordSignInAsync(user, password, lockoutOnFailure: true);
+        if (!confirmation.Succeeded)
+        {
+            await transaction.CommitAsync(cancellationToken);
+            return false;
+        }
+
+        if (!(await users.UpdateSecurityStampAsync(user)).Succeeded)
+        {
+            return false;
+        }
+
+        await RevokeUserSessionsAsync(userId, "logout_all", cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return true;
     }
 
     internal async Task RevokeUserSessionsAsync(Guid userId, string reason, CancellationToken cancellationToken)

@@ -1,14 +1,18 @@
 using System.Security.Cryptography.X509Certificates;
-using FanVerse.Api.Features.Authentication.Browser.Sessions;
+using FanVerse.Api.Features.Authentication.Browser.OpenIddict;
+using FanVerse.Api.Features.Authentication.Mobile.SignIn;
+using FanVerse.Api.Features.Authentication.OpenIddict.Sessions;
 using FanVerse.Infrastructure.Features.Authentication.AccountSessions;
-using FanVerse.Infrastructure.Features.Authentication.Browser.Sessions;
+using FanVerse.Infrastructure.Features.Authentication.OpenIddict.Sessions;
 using FanVerse.Infrastructure.Persistence;
 using OpenIddict.Abstractions;
 using OpenIddict.Server;
+using OpenIddict.Server.AspNetCore;
+using OpenIddict.Validation;
 using static OpenIddict.Server.OpenIddictServerEvents;
 using static OpenIddict.Server.OpenIddictServerHandlerFilters;
 
-namespace FanVerse.Api.Features.Authentication.Browser.OpenIddict;
+namespace FanVerse.Api.Features.Authentication.OpenIddict;
 
 public static class OpenIddictServiceCollectionExtensions
 {
@@ -50,6 +54,18 @@ public static class OpenIddictServiceCollectionExtensions
                 options.AddEventHandler<HandleTokenRequestContext>(handler => handler
                     .UseScopedHandler<ValidateGrantAccount>()
                     .SetOrder(OpenIddictServerHandlers.Exchange.AttachPrincipal.Descriptor.Order + 1_000));
+
+                options.AddEventHandler<ExtractTokenRequestContext>(handler => handler
+                    .UseSingletonHandler<BoundTokenRequest>()
+                    .SetOrder(OpenIddictServerAspNetCoreHandlers.ExtractPostRequest<ExtractTokenRequestContext>.Descriptor.Order - 500));
+
+                if (configuration.GetValue<bool>(MobileLoginGrant.EnableSetting))
+                {
+                    options.AllowCustomFlow(MobileLoginGrant.GrantType);
+                    options.AddEventHandler<HandleTokenRequestContext>(handler => handler
+                        .UseScopedHandler<MobileLoginGrant>()
+                        .SetOrder(OpenIddictServerHandlers.Exchange.AttachPrincipal.Descriptor.Order + 2_000));
+                }
 
                 options.RemoveEventHandler(OpenIddictServerHandlers.AttachAuthorization.Descriptor);
                 options.Services.AddScoped<OpenIddictServerHandlers.AttachAuthorization>();
@@ -124,6 +140,9 @@ public static class OpenIddictServiceCollectionExtensions
                 options.UseLocalServer();
                 options.AddAudiences("fanverse-api");
                 options.EnableAuthorizationEntryValidation();
+                options.AddEventHandler<OpenIddictValidationEvents.ValidateTokenContext>(handler => handler
+                    .UseScopedHandler<ValidateMobileAccess>()
+                    .SetOrder(OpenIddictValidationHandlers.Protection.ValidateAuthorizationEntry.Descriptor.Order + 500));
                 options.UseAspNetCore();
             });
 

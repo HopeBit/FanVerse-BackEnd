@@ -1,4 +1,4 @@
-using System.Security.Claims;
+using FanVerse.Api.Features.Authentication.OpenIddict;
 using FanVerse.Infrastructure.Features.Authentication.Identity;
 using Microsoft.AspNetCore;
 using Microsoft.AspNetCore.Authentication;
@@ -53,7 +53,7 @@ public class AuthorizationController(
             return Challenge(IdentityConstants.ApplicationScheme);
         }
 
-        var stamp = browserUser.FindFirstValue(userManager.Options.ClaimsIdentity.SecurityStampClaimType);
+        var stamp = browserUser.FindFirst(userManager.Options.ClaimsIdentity.SecurityStampClaimType)?.Value;
         var user = await signInManager.ValidateSecurityStampAsync(browserUser);
         if (user is null || string.IsNullOrEmpty(stamp))
         {
@@ -66,21 +66,8 @@ public class AuthorizationController(
             return Forbid(scheme);
         }
 
-        var identity = new ClaimsIdentity(authenticationType: scheme);
-        identity.SetClaim(Claims.Subject, user.Id.ToString());
-        identity.SetClaim(ValidateGrantAccount.SecurityStampClaim, stamp);
-        var principal = new ClaimsPrincipal(identity);
-        if (request.HasScope(Scopes.OpenId))
-        {
-            principal.SetScopes(Scopes.OpenId);
-        }
-
-        if (requestsOfflineAccess)
-        {
-            principal.SetScopes(principal.GetScopes().Add(Scopes.OfflineAccess));
-        }
-
-        principal.SetResources("fanverse-api");
+        var scopes = request.GetScopes().Where(scope => scope is Scopes.OpenId or Scopes.OfflineAccess);
+        var principal = AccountTokenPrincipal.Create(user.Id, stamp, request.ClientId, AccountTokenPrincipal.Web, scopes);
         return SignIn(principal, scheme);
     }
 }

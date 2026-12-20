@@ -1,6 +1,7 @@
 using FanVerse.Api.Features.Authentication.Browser.Development;
-using FanVerse.Api.Features.Authentication.Browser.OpenIddict;
 using FanVerse.Api.Features.Authentication.Mobile;
+using FanVerse.Api.Features.Authentication.Mobile.SignIn;
+using FanVerse.Api.Features.Authentication.OpenIddict;
 using FanVerse.Api.Features.Authentication.PasswordRecovery;
 using FanVerse.Api.Features.Authentication.Registration;
 using FanVerse.Api.Features.Organizations.Authorization;
@@ -36,6 +37,8 @@ builder.Services
     .AddIdentityCore<ApplicationUser>(options =>
     {
         options.User.RequireUniqueEmail = true;
+        options.Lockout.MaxFailedAccessAttempts = 5;
+        options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(5);
         options.SignIn.RequireConfirmedEmail = !builder.Environment.IsDevelopment() ||
             builder.Configuration.GetValue<bool>("Auth:Registration:Enabled");
     })
@@ -57,6 +60,19 @@ var app = builder.Build();
 
 var registerLocalClient = app.Configuration.GetValue<bool>("Auth:RegisterLocalTestClient");
 var registerLocalUser = app.Configuration.GetValue<bool>("Auth:RegisterLocalTestUser");
+if (app.Configuration.GetValue<bool>("Auth:RegisterMobileOpenIddictClient"))
+{
+    await using var registrationHost = app;
+    if (registerLocalClient || registerLocalUser)
+    {
+        throw new InvalidOperationException("Mobile client provisioning must be an independent operation.");
+    }
+
+    await MobileClientRegistration.RegisterAsync(registrationHost.Services);
+    registrationHost.Logger.LogInformation("The fanverse-mobile OpenIddict client is ready.");
+    return;
+}
+
 if (registerLocalClient || registerLocalUser)
 {
     await using var registrationHost = app;
@@ -92,6 +108,7 @@ if (app.Environment.IsDevelopment())
     await db.Database.MigrateAsync();
 }
 
+app.UseStrictTokenTransport();
 app.UseHttpsRedirection();
 
 app.UseAuthentication();

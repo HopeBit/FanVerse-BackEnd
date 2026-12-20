@@ -7,7 +7,7 @@ using OpenIddict.EntityFrameworkCore.Models;
 using static OpenIddict.Abstractions.OpenIddictConstants;
 using static OpenIddict.Abstractions.OpenIddictExceptions;
 
-namespace FanVerse.Infrastructure.Features.Authentication.Browser.Sessions;
+namespace FanVerse.Infrastructure.Features.Authentication.OpenIddict.Sessions;
 
 public sealed class RefreshTokenStore(IServiceScopeFactory scopeFactory)
 {

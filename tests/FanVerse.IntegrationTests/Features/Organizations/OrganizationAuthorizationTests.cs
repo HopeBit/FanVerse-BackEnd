@@ -5,6 +5,7 @@ using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using FanVerse.Api.Features.Authentication.Mobile.SignIn;
 using FanVerse.Api.Features.Organizations.Authorization;
 using FanVerse.Application.Features.Authentication.Mobile.Sessions;
 using FanVerse.Application.Features.Organizations;
@@ -49,14 +50,17 @@ public sealed class OrganizationAuthorizationTests
     public async Task StaffPolicy_RequiresWebCredentialsAndRechecksTheOwningOrganizationsCurrentRole()
     {
         using var certificate = CreateCertificate();
-        var builder = CreateBuilder(certificate, "fanverse_org_authz_test");
+        var builder = CreateBuilder(certificate, "fanverse_org_authz_test", configure: configuration =>
+            configuration["Auth:Mobile:OpenIddictEnabled"] = "true");
         builder.Configuration["Auth:Mobile:IssuanceEnabled"] = "true";
         builder.Configuration["Auth:Mobile:ValidationEnabled"] = "true";
+        builder.Configuration["Auth:WebClientIds:0"] = ClientId;
         builder.Services.AddScoped<IOrganizationMembershipStore, OrganizationMembershipStore>();
         builder.Services.AddOrganizationAuthorization();
 
         await using var app = builder.Build();
         var (first, second, other, actorId) = await SeedAsync(app.Services);
+        await MobileClientRegistration.RegisterAsync(app.Services);
         var firstResource = Guid.NewGuid();
         var secondResource = Guid.NewGuid();
         var otherResource = Guid.NewGuid();
@@ -93,6 +97,7 @@ public sealed class OrganizationAuthorizationTests
         using var browser = CreateClient(address, certificate, useCookies: true);
         using var api = CreateClient(address, certificate, useCookies: false);
         using var mobile = CreateClient(address, certificate, useCookies: false);
+        using var native = CreateClient(address, certificate, useCookies: false);
         var editFirst = Path(OrganizationPermission.EditEventDraft, firstResource);
         var publishFirst = Path(OrganizationPermission.PublishEvent, firstResource);
         var publishSecond = Path(OrganizationPermission.PublishEvent, secondResource);
@@ -112,8 +117,31 @@ public sealed class OrganizationAuthorizationTests
         using var mobileStaff = await mobile.GetAsync(editFirst);
         Assert.Equal(HttpStatusCode.Unauthorized, mobileStaff.StatusCode);
 
+        using var nativeSignIn = await native.PostAsync("/connect/token", new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["client_id"] = "fanverse-mobile",
+            ["grant_type"] = "urn:fanverse:grant-type:mobile-login",
+            ["email"] = Email,
+            ["password"] = Password,
+            ["scope"] = "offline_access"
+        }));
+        Assert.Equal(HttpStatusCode.OK, nativeSignIn.StatusCode);
+        var nativeTokens = await nativeSignIn.Content.ReadFromJsonAsync<JsonElement>();
+        native.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", nativeTokens.GetProperty("access_token").GetString());
+        using var nativeProfile = await native.GetAsync("/v1/me");
+        Assert.Equal(HttpStatusCode.OK, nativeProfile.StatusCode);
+        Assert.Equal(actorId, (await nativeProfile.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("userId").GetGuid());
+        using var nativeStaff = await native.GetAsync(editFirst);
+        Assert.Equal(HttpStatusCode.Forbidden, nativeStaff.StatusCode);
+
         api.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        using var webProfile = await api.GetAsync("/v1/me");
+        Assert.Equal(HttpStatusCode.OK, webProfile.StatusCode);
+        Assert.Equal(await nativeProfile.Content.ReadAsStringAsync(), await webProfile.Content.ReadAsStringAsync());
         await AssertStatusAsync(editFirst, HttpStatusCode.NoContent);
+        builder.Configuration["Auth:WebClientIds:0"] = "unapproved-web-client";
+        await AssertStatusAsync(editFirst, HttpStatusCode.Forbidden);
+        builder.Configuration["Auth:WebClientIds:0"] = ClientId;
         await AssertStatusAsync(publishFirst, HttpStatusCode.Forbidden);
         await AssertStatusAsync(publishSecond, HttpStatusCode.NoContent);
         await AssertStatusAsync(Path(OrganizationPermission.ReadCampaignMetrics, secondResource), HttpStatusCode.Forbidden);

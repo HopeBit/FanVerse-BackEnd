@@ -5,11 +5,12 @@ info:
   description: Use the HTTPS issuer assigned to your environment. Browser flows and operational examples are in the API guide.
 externalDocs:
   description: Browser flows, error handling and Flutter integration
-  url: https://github.com/HopeBit/FanVerse-BackEnd/blob/main/docs/api/sprint-01.md
+  url: https://github.com/HopeBit/FanVerse-BackEnd/blob/develop/docs/api/sprint-01.md
 paths:
   /v1/auth/sessions:
     post:
-      summary: Sign in directly from the official Flutter app
+      summary: Legacy mobile sign-in (transition only)
+      deprecated: true
       security: []
       requestBody:
         required: true
@@ -30,7 +31,8 @@ paths:
         '503': { description: Sign-in is temporarily unavailable. }
   /v1/auth/sessions/refresh:
     post:
-      summary: Replace the current mobile credential pair
+      summary: Replace the current legacy mobile credential pair
+      deprecated: true
       description: The absolute session deadline stays fixed. A recognized replay revokes the family. An ambiguous network result requires sign-in.
       security: []
       requestBody:
@@ -44,7 +46,8 @@ paths:
         '503': { description: Refresh is unavailable and the result may be ambiguous. }
   /v1/auth/sessions/revoke:
     post:
-      summary: Revoke one mobile session
+      summary: Revoke one legacy mobile session
+      deprecated: true
       description: A current or eligible consumed refresh credential can revoke the same family. Repeated calls are safe.
       security: []
       requestBody:
@@ -58,7 +61,7 @@ paths:
   /v1/auth/sessions/revoke-all:
     post:
       summary: Sign out the account on all devices and browsers
-      description: Requires a current mobile access token and the current password. Revokes both channels in one transaction.
+      description: Requires a current OpenIddict mobile access token or an enabled legacy mobile access token and the current password. Revokes all account sessions in one transaction.
       security:
         - Bearer: []
       requestBody:
@@ -318,7 +321,8 @@ paths:
         '503': { description: Password recovery could not complete and can be retried. }
   /connect/token:
     post:
-      summary: Exchange an authorization code or rotate a refresh token
+      summary: Exchange a web authorization code, sign in with the mobile grant, or rotate a refresh token
+      description: Use the HTTPS issuer. Mobile login is enabled by configuration and restricted to the registered fanverse-mobile public client.
       requestBody:
         required: true
         content:
@@ -340,9 +344,18 @@ paths:
                     client_id: { type: string }
                     refresh_token: { type: string }
                     scope: { type: string }
+                - type: object
+                  required: [grant_type, client_id, email, password]
+                  additionalProperties: false
+                  properties:
+                    grant_type: { const: 'urn:fanverse:grant-type:mobile-login' }
+                    client_id: { const: fanverse-mobile }
+                    email: { type: string, format: email, maxLength: 256 }
+                    password: { type: string, format: password, minLength: 1, maxLength: 1024 }
+                    scope: { const: offline_access, description: Required by Flutter for a renewable session. Omit for access-only. }
       responses:
         '200':
-          description: Issued tokens. A successful refresh replaces the previous refresh token.
+          description: Issued tokens. Mobile login has no ID token. A successful refresh replaces the previous refresh token.
           content:
             application/json:
               schema:
@@ -357,6 +370,19 @@ paths:
                   scope: { type: string }
         '400':
           $ref: '#/components/responses/OAuthError'
+        '413': { description: Encoded token request exceeds the supported body limit. }
+        '429':
+          description: Mobile login rate limit reached.
+          headers:
+            Retry-After:
+              schema: { type: integer, minimum: 1 }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error: { const: temporarily_unavailable }
         '500':
           $ref: '#/components/responses/OAuthError'
   /connect/revoke:
@@ -372,6 +398,7 @@ paths:
               properties:
                 client_id: { type: string }
                 token: { type: string, description: An access or refresh token issued to this client. }
+                token_type_hint: { type: string, enum: [access_token, refresh_token] }
       responses:
         '200':
           description: Revocation processed. This status also covers an unknown or already revoked token.

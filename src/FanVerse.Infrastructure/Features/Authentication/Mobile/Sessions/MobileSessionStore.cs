@@ -13,6 +13,7 @@ public sealed class MobileSessionStore(
     UserManager<ApplicationUser> users,
     SignInManager<ApplicationUser> signIn,
     MobilePasswordWork passwordWork,
+    MobileAccountCredentials accounts,
     AccountSessionStore accountSessions,
     TimeProvider clock) : IMobileSessionStore
 {
@@ -21,9 +22,8 @@ public sealed class MobileSessionStore(
     public async Task<MobileSessionCredentials?> SignInAsync(string email, string password,
         CancellationToken cancellationToken)
     {
-        var normalized = users.NormalizeEmail(email);
-        var candidateId = await db.Users.Where(user => user.NormalizedEmail == normalized)
-            .Select(user => (Guid?)user.Id).SingleOrDefaultAsync(cancellationToken);
+        var normalized = users.NormalizeEmail(email)!;
+        var candidateId = await accounts.FindCandidateAsync(normalized, cancellationToken);
         if (candidateId is not { } userId)
         {
             passwordWork.Check(password);
@@ -31,18 +31,9 @@ public sealed class MobileSessionStore(
         }
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        var user = (await AccountSessionStore.UserForUpdate(db, userId).ToListAsync(cancellationToken))
-            .SingleOrDefault();
-        if (user is null || user.NormalizedEmail != normalized || !await IsEligibleAsync(user, cancellationToken))
-        {
-            passwordWork.Check(password);
-            return null;
-        }
-
         // Verify while holding the same account lock as recovery. Identity can rehash and update
         // failure counters, so verification and issuance must see the same account version.
-        var result = await signIn.CheckPasswordSignInAsync(user, password, lockoutOnFailure: true);
-        if (!result.Succeeded)
+        if (await accounts.VerifyForUpdateAsync(userId, normalized, password, cancellationToken) is null)
         {
             await transaction.CommitAsync(cancellationToken);
             return null;
@@ -75,14 +66,6 @@ public sealed class MobileSessionStore(
             .Select(token => (Guid?)token.Session.UserId).SingleOrDefaultAsync(cancellationToken);
     }
 
-    private IQueryable<IdentityUserRole<Guid>> HasRestrictedRole(Guid userId) =>
-        db.UserRoles.Where(member => member.UserId == userId &&
-            !db.Roles.Any(role => role.Id == member.RoleId && role.NormalizedName == FanRole));
-
-    private async Task<bool> IsEligibleAsync(ApplicationUser user, CancellationToken cancellationToken) =>
-        user.EmailConfirmed && !user.TwoFactorEnabled && user.PasswordHash is not null &&
-        !await users.IsLockedOutAsync(user) && !await HasRestrictedRole(user.Id).AnyAsync(cancellationToken);
-
     public async Task<MobileSessionCredentials?> RefreshAsync(byte[] refreshDigest, CancellationToken cancellationToken)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
@@ -101,7 +84,7 @@ public sealed class MobileSessionStore(
             return null;
         }
 
-        if (!await IsEligibleAsync(user, cancellationToken))
+        if (!await accounts.IsEligibleAsync(user, cancellationToken))
         {
             return null;
         }
@@ -133,7 +116,7 @@ public sealed class MobileSessionStore(
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var user = (await AccountSessionStore.UserForUpdate(db, userId).ToListAsync(cancellationToken)).SingleOrDefault();
-        if (user is null || !await IsEligibleAsync(user, cancellationToken) ||
+        if (user is null || !await accounts.IsEligibleAsync(user, cancellationToken) ||
             await FindAuthenticatedUserAsync(accessDigest, cancellationToken) != userId)
         {
             return false;

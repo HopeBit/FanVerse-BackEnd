@@ -7,7 +7,7 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
-using FanVerse.Infrastructure.Features.Authentication.Browser.Sessions;
+using FanVerse.Infrastructure.Features.Authentication.OpenIddict.Sessions;
 using FanVerse.Infrastructure.Features.Authentication.Identity;
 using FanVerse.Infrastructure.Persistence;
 using Microsoft.AspNetCore;

@@ -25,6 +25,7 @@ public static class MobileAuthServiceCollectionExtensions
 
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton<MobilePasswordWork>();
+        services.AddScoped<MobileAccountCredentials>();
         services.AddSingleton<MobileLoginRateLimiter>();
         services.AddScoped<MobileSessionStore>();
         services.AddScoped<IMobileSessionStore>(provider => provider.GetRequiredService<MobileSessionStore>());

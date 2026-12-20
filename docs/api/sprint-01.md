@@ -4,22 +4,33 @@ Product routes use a URL version segment. OAuth and OpenID Connect protocol rout
 
 ## Native Flutter authentication
 
-The official app sends JSON directly to the configured FanVerse HTTPS API. It uses the same Identity account and `/v1/me` profile as browser sign-in. Treat `accessToken` and `refreshToken` as opaque values. Attach only the access token as `Authorization: Bearer …` and only to the configured API origin.
+The official app sends credentials directly to the configured FanVerse HTTPS issuer. It uses the same Identity account, OpenIddict issuer and `/v1/me` profile as browser sign-in. The native sign-in is the restricted DEC-04 custom grant; it requires no browser or embedded client secret. See [ADR-007](../architecture/DECISIONS.md#adr-007--unified-openiddict-issuance-for-flutter).
+
+For the new Flutter client use `application/x-www-form-urlencoded` (URL-encode each value):
+
+| Route | Form request | Success |
+| --- | --- | --- |
+| `POST /connect/token` | `client_id=fanverse-mobile`, `grant_type=urn:fanverse:grant-type:mobile-login`, `email`, `password`, `scope=offline_access` | `200` with `access_token`, `refresh_token`, `token_type`, `expires_in` in seconds. |
+| `POST /connect/token` | `client_id=fanverse-mobile`, `grant_type=refresh_token`, `refresh_token` | `200` with replacement credentials; the original absolute refresh deadline is retained. |
+| `POST /connect/revoke` | `client_id=fanverse-mobile`, `token` (refresh token), `token_type_hint=refresh_token` | `200` after closing the grant, also for already inactive or unknown tokens. |
+
+Treat token strings as opaque and send only the access token in `Authorization: Bearer <access_token>` to the configured API origin. The mobile grant does not return an ID token or set a browser cookie. Invalid credentials or an ineligible account return `400` with the generic OAuth `invalid_grant` error. Invalid client, grant, scope and malformed requests use OAuth errors. A rate limit returns `429` with `Retry-After`; oversized token requests return `413`. A transient error may leave the result uncertain. Never log credentials or complete token responses.
+
+The JSON account APIs remain as follows:
 
 | Route | JSON request | Success |
 | --- | --- | --- |
-| `POST /v1/auth/sessions` | `email`, `password` | `201` with `accessToken`, `refreshToken`, `tokenType`, `accessExpiresIn` in seconds, and UTC `refreshExpiresAt`. |
-| `POST /v1/auth/sessions/refresh` | `refreshToken` | `200` with a replacement pair and the original absolute refresh deadline. |
-| `POST /v1/auth/sessions/revoke` | `refreshToken` | `204` when confirmed, including idempotent calls. The credential can be a consumed predecessor from the same live session. |
-| `POST /v1/auth/sessions/revoke-all` | Current mobile access bearer plus `password` | `204` after revoking web grants and mobile sessions and rotating the Security Stamp. |
+| `POST /v1/auth/sessions/revoke-all` | Current mobile access bearer plus `password` | `204` after revoking all account grants/sessions and rotating the Security Stamp. |
 | `POST /v1/auth/registration/request` | `email` | Generic `202`. Show the check-email screen. |
 | `POST /v1/auth/registration/complete` | `proof`, chosen `password` | `204`. Return to native sign-in. |
 | `POST /v1/auth/password-recovery/request` | `email` | Generic `202`. Show the check-email screen. |
 | `POST /v1/auth/password-recovery/complete` | Proof-bound `userId`, `proof`, and `newPassword` | `204`. Clear the old credentials and require fresh native sign-in. |
 
-Access is valid for at most 15 minutes and refresh for 14 days after initial sign-in. Use a single in-flight refresh operation and atomically save its replacement credentials. An expired, revoked or replayed refresh receives `401`. On a lost or ambiguous refresh response, ask the user to sign in again. Keep refresh credentials in OS-backed storage. Stop authenticated work and refresh locally when signing out. If revoke is offline or returns `503`, distinguish local sign-out from unconfirmed server revocation. Erase active credentials and ignore late refresh responses. An explicitly retained revoke-only retry value must be securely bounded and must never resume the session.
+Access has a 15-minute lifetime and refresh has a fixed 14-day window after initial sign-in. Use a single in-flight refresh operation and atomically save its replacement credentials. An expired, revoked or replayed refresh is rejected with an OAuth error; on a lost or ambiguous refresh response, ask the user to sign in again. Keep refresh credentials in OS-backed storage. Stop authenticated work and refresh locally when signing out. If revocation is offline or returns a server error, distinguish local sign-out from unconfirmed server revocation. Erase active credentials and ignore late refresh responses. An explicitly retained revoke-only retry value must be securely bounded and must never resume the session.
 
-Mobile email links open the matching Flutter screen through verified HTTPS link association. A browser or scanner that opens one of those links receives generic instructions. Only the app's explicit completion POST uses the proof. Treat email proofs and token responses as sensitive and exclude them from logs, analytics and crash reports. [Flutter handoff](../../specs/006-flutter-auth/login-profile-handoff.md) · [OpenAPI](auth-v1.openapi.yaml)
+The deprecated `/v1/auth/sessions`, `/v1/auth/sessions/refresh` and `/v1/auth/sessions/revoke` JSON endpoints remain behind the legacy issuance/validation switches during a controlled transition. Existing clients can use them only while enabled. New Flutter clients must use `/connect/token` and `/connect/revoke`; the old opaque token response uses different JSON field names. See the [transition plan](../../specs/007-mobile-openiddict/plan.md#phase-6--controlled-cutover-and-retirement).
+
+Mobile email links open the matching Flutter screen through verified HTTPS link association. A browser or scanner that opens one of those links receives generic instructions. Only the app's explicit completion POST uses the proof. Treat email proofs and token responses as sensitive and exclude them from logs, analytics and crash reports. [Mobile specification](../../specs/007-mobile-openiddict/spec.md) · [OpenAPI](auth-v1.openapi.yaml)
 
 ## Browser sign-in and token renewal
 
@@ -91,7 +102,7 @@ GET /connect/logout?client_id=fanverse-local&post_logout_redirect_uri=http%3A%2F
 Host: localhost:7274
 ```
 
-When an OIDC client needs to close its own grant as well as the browser cookie, verify the logout callback state and call `POST /connect/revoke` with its grant credential. Closing the form before confirmation leaves the browser session active. The official Flutter app uses the mobile revoke endpoint for its own session and can revoke both channels through the account-wide endpoint.
+When an OIDC client needs to close its own grant as well as the browser cookie, verify the logout callback state and call `POST /connect/revoke` with its grant credential. Closing the form before confirmation leaves the browser session active. The official Flutter app also uses `/connect/revoke` for its own session and can revoke all account sessions through the account-wide endpoint.
 
 ```mermaid
 sequenceDiagram

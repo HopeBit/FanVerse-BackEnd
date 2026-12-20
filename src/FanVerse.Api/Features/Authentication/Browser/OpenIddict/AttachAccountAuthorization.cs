@@ -1,3 +1,4 @@
+using FanVerse.Api.Features.Authentication.OpenIddict;
 using FanVerse.Infrastructure.Features.Authentication.AccountSessions;
 using OpenIddict.Abstractions;
 using OpenIddict.Server;
@@ -18,7 +19,7 @@ internal sealed class AttachAccountAuthorization(
             return;
         }
 
-        var stamp = context.Principal?.GetClaim(ValidateGrantAccount.SecurityStampClaim);
+        var stamp = context.Principal?.GetClaim(AccountTokenPrincipal.SecurityStamp);
         if (string.IsNullOrEmpty(stamp) || !Guid.TryParse(context.Principal?.GetClaim(Claims.Subject), out var userId) ||
             !await sessions.CreateAuthorizationAsync(userId, stamp,
                 () => attachAuthorization.HandleAsync(context), context.CancellationToken))

@@ -1,11 +1,11 @@
-using FanVerse.Infrastructure.Features.Authentication.Browser.Sessions;
+using FanVerse.Infrastructure.Features.Authentication.OpenIddict.Sessions;
 using OpenIddict.Abstractions;
 using OpenIddict.Server;
-using static FanVerse.Infrastructure.Features.Authentication.Browser.Sessions.RefreshTokenStore;
+using static FanVerse.Infrastructure.Features.Authentication.OpenIddict.Sessions.RefreshTokenStore;
 using static OpenIddict.Abstractions.OpenIddictConstants;
 using static OpenIddict.Server.OpenIddictServerEvents;
 
-namespace FanVerse.Api.Features.Authentication.Browser.Sessions;
+namespace FanVerse.Api.Features.Authentication.OpenIddict.Sessions;
 
 internal sealed class RefreshTokenRedemption(
     IOpenIddictTokenManager tokens,

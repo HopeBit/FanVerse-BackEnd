@@ -2,8 +2,8 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.RegularExpressions;
-using FanVerse.Api.Features.Authentication.Browser.OpenIddict;
 using FanVerse.Api.Features.Authentication.Mobile;
+using FanVerse.Api.Features.Authentication.OpenIddict;
 using FanVerse.Api.Features.Profiles;
 using FanVerse.Api.Versioning;
 using FanVerse.Application.Features.Profiles;
@@ -17,6 +17,7 @@ using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Npgsql;
@@ -29,12 +30,14 @@ internal static class HttpsTestApp
     public const string TestIssuer = "https://localhost/";
 
     public static WebApplicationBuilder CreateBuilder(X509Certificate2 certificate, string databasePrefix,
-        IInterceptor? interceptor = null)
+        IInterceptor? interceptor = null, Action<IConfiguration>? configure = null)
     {
         var connection = new NpgsqlConnectionStringBuilder(Environment.GetEnvironmentVariable(TestConnectionVariable)!)
         {
             Database = $"{databasePrefix}_{Guid.NewGuid():N}",
-            IncludeErrorDetail = false
+            IncludeErrorDetail = false,
+            // A new database per host would leave an independent Npgsql pool for every test.
+            Pooling = false
         };
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
         {
@@ -43,6 +46,7 @@ internal static class HttpsTestApp
             EnvironmentName = "IntegrationTest"
         });
         builder.Configuration["Auth:Issuer"] = TestIssuer;
+        configure?.Invoke(builder.Configuration);
         builder.Logging.ClearProviders();
         builder.WebHost.ConfigureKestrel(server =>
             server.Listen(IPAddress.Loopback, 0, endpoint => endpoint.UseHttps(certificate)));

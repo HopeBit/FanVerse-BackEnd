@@ -11,9 +11,11 @@ public static class OrganizationAuthorizationExtensions
     {
         services.AddHttpContextAccessor();
         services.AddScoped<IAuthorizationHandler, OrganizationPermissionHandler>();
+        services.AddScoped<IAuthorizationHandler, StaffWebClientHandler>();
         services.AddAuthorizationBuilder().AddPolicy(StaffWebPolicy, policy => policy
             .AddAuthenticationSchemes(OpenIddictValidationAspNetCoreDefaults.AuthenticationScheme)
-            .RequireAuthenticatedUser());
+            .RequireAuthenticatedUser()
+            .AddRequirements(new StaffWebClientRequirement()));
         return services;
     }
 }

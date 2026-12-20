@@ -1,6 +1,9 @@
 using System.Globalization;
 using Asp.Versioning;
+using FanVerse.Api.Features.Authentication.Mobile.SignIn;
+using FanVerse.Api.Features.Authentication.OpenIddict;
 using FanVerse.Application.Features.Authentication.Mobile.Sessions;
+using FanVerse.Infrastructure.Features.Authentication.AccountSessions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -12,13 +15,14 @@ namespace FanVerse.Api.Features.Authentication.Mobile.Sessions;
 [ApiController]
 [ApiVersion(1.0)]
 [Route("v{version:apiVersion}/auth/sessions/revoke-all")]
-[Authorize(AuthenticationSchemes = MobileSessionAuthentication.SchemeName)]
+[Authorize(Policy = MobileSessionAuthentication.ProfilePolicy)]
 [RequireHttps]
 [Consumes("application/json")]
 [RequestSizeLimit(8192)]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public sealed class MobileAccountSessionController(
     IMobileSessionStore sessions,
+    AccountSessionStore accountSessions,
     MobileLoginRateLimiter limits,
     ILookupNormalizer normalizer,
     ILogger<MobileAccountSessionController> logger) : ControllerBase
@@ -32,8 +36,12 @@ public sealed class MobileAccountSessionController(
             return Problem(statusCode: StatusCodes.Status400BadRequest, title: "A password is required.");
         }
 
+        var digest = MobileCredential.Digest(MobileSessionAuthentication.ReadBearer(Request), MobileCredentialKind.Access);
+        var mobileGrant = AccountTokenPrincipal.IsMobile(User) &&
+            User.GetClaim(AccountTokenPrincipal.ClientClaim) == MobileLoginGrant.ClientId;
+        var authorizationId = User.GetAuthorizationId();
         if (!Guid.TryParse(User.GetClaim(OpenIddictConstants.Claims.Subject), out var userId) ||
-            MobileCredential.Digest(MobileSessionAuthentication.ReadBearer(Request), MobileCredentialKind.Access) is not { } digest)
+            (mobileGrant ? string.IsNullOrEmpty(authorizationId) : digest is null))
         {
             return Unauthorized();
         }
@@ -46,7 +54,10 @@ public sealed class MobileAccountSessionController(
 
         try
         {
-            return await sessions.RevokeAllAsync(userId, digest, password, cancellationToken)
+            var revoked = mobileGrant
+                ? await accountSessions.RevokeAllOpenIddictAsync(userId, authorizationId!, MobileLoginGrant.ClientId, password, cancellationToken)
+                : await sessions.RevokeAllAsync(userId, digest!, password, cancellationToken);
+            return revoked
                 ? NoContent()
                 : Problem(statusCode: StatusCodes.Status403Forbidden, title: "Current password confirmation failed.");
         }
