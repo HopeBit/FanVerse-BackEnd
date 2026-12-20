@@ -22,7 +22,58 @@ namespace FanVerse.Infrastructure.Persistence.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
-            modelBuilder.Entity("FanVerse.Infrastructure.Identity.ApplicationUser", b =>
+            modelBuilder.Entity("FanVerse.Domain.Features.Organizations.Organization", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Organizations", (string)null);
+                });
+
+            modelBuilder.Entity("FanVerse.Domain.Features.Organizations.OrganizationMembership", b =>
+                {
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("RevokedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("OrganizationId", "UserId");
+
+                    b.HasIndex("UserId", "OrganizationId");
+
+                    b.ToTable("OrganizationMemberships", (string)null);
+                });
+
+            modelBuilder.Entity("FanVerse.Domain.Features.Organizations.OrganizationMembershipRole", b =>
+                {
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Role")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTimeOffset?>("RevokedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("OrganizationId", "UserId", "Role");
+
+                    b.ToTable("OrganizationMembershipRoles", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_OrganizationMembershipRoles_Role", " \"Role\" IN ('OrganizerEditor', 'OrganizerManager', 'SponsorManager') ");
+                        });
+                });
+
+            modelBuilder.Entity("FanVerse.Infrastructure.Features.Authentication.Identity.ApplicationUser", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -94,6 +145,97 @@ namespace FanVerse.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("UserNameIndex");
 
                     b.ToTable("AspNetUsers", (string)null);
+                });
+
+            modelBuilder.Entity("FanVerse.Infrastructure.Features.Authentication.Mobile.Sessions.MobileSession", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("AbsoluteExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("RevocationReason")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTimeOffset?>("RevokedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AbsoluteExpiresAt");
+
+                    b.HasIndex("UserId", "AbsoluteExpiresAt");
+
+                    b.ToTable("MobileSessions", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_MobileSessions_Expiry", " \"AbsoluteExpiresAt\" > \"CreatedAt\" ");
+
+                            t.HasCheckConstraint("CK_MobileSessions_Revocation", " (\"RevokedAt\" IS NULL) = (\"RevocationReason\" IS NULL) ");
+                        });
+                });
+
+            modelBuilder.Entity("FanVerse.Infrastructure.Features.Authentication.Mobile.Sessions.MobileSessionToken", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("ConsumedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<byte[]>("Digest")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long?>("Generation")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset>("IssuedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Digest")
+                        .IsUnique();
+
+                    b.HasIndex("ExpiresAt");
+
+                    b.HasIndex("SessionId");
+
+                    b.HasIndex("SessionId", "Generation")
+                        .IsUnique()
+                        .HasFilter(" \"Kind\" = 1 ");
+
+                    b.HasIndex(new[] { "SessionId" }, "IX_MobileSessionTokens_ActiveRefresh")
+                        .IsUnique()
+                        .HasFilter(" \"Kind\" = 1 AND \"ConsumedAt\" IS NULL ");
+
+                    b.ToTable("MobileSessionTokens", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_MobileSessionTokens_Digest", " octet_length(\"Digest\") = 32 ");
+
+                            t.HasCheckConstraint("CK_MobileSessionTokens_Expiry", " \"ExpiresAt\" > \"IssuedAt\" ");
+
+                            t.HasCheckConstraint("CK_MobileSessionTokens_Lifecycle", "(\"Kind\" = 0 AND \"Generation\" IS NULL AND \"ConsumedAt\" IS NULL) OR\n(\"Kind\" = 1 AND \"Generation\" IS NOT NULL AND \"Generation\" >= 0)");
+                        });
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRole<System.Guid>", b =>
@@ -434,6 +576,52 @@ namespace FanVerse.Infrastructure.Persistence.Migrations
                     b.ToTable("OpenIddictTokens", (string)null);
                 });
 
+            modelBuilder.Entity("FanVerse.Domain.Features.Organizations.OrganizationMembership", b =>
+                {
+                    b.HasOne("FanVerse.Domain.Features.Organizations.Organization", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("FanVerse.Infrastructure.Features.Authentication.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("FanVerse.Domain.Features.Organizations.OrganizationMembershipRole", b =>
+                {
+                    b.HasOne("FanVerse.Domain.Features.Organizations.OrganizationMembership", null)
+                        .WithMany("Roles")
+                        .HasForeignKey("OrganizationId", "UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("FanVerse.Infrastructure.Features.Authentication.Mobile.Sessions.MobileSession", b =>
+                {
+                    b.HasOne("FanVerse.Infrastructure.Features.Authentication.Identity.ApplicationUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("FanVerse.Infrastructure.Features.Authentication.Mobile.Sessions.MobileSessionToken", b =>
+                {
+                    b.HasOne("FanVerse.Infrastructure.Features.Authentication.Mobile.Sessions.MobileSession", "Session")
+                        .WithMany()
+                        .HasForeignKey("SessionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Session");
+                });
+
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<System.Guid>", b =>
                 {
                     b.HasOne("Microsoft.AspNetCore.Identity.IdentityRole<System.Guid>", null)
@@ -445,7 +633,7 @@ namespace FanVerse.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserClaim<System.Guid>", b =>
                 {
-                    b.HasOne("FanVerse.Infrastructure.Identity.ApplicationUser", null)
+                    b.HasOne("FanVerse.Infrastructure.Features.Authentication.Identity.ApplicationUser", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -454,7 +642,7 @@ namespace FanVerse.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserLogin<System.Guid>", b =>
                 {
-                    b.HasOne("FanVerse.Infrastructure.Identity.ApplicationUser", null)
+                    b.HasOne("FanVerse.Infrastructure.Features.Authentication.Identity.ApplicationUser", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -469,7 +657,7 @@ namespace FanVerse.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("FanVerse.Infrastructure.Identity.ApplicationUser", null)
+                    b.HasOne("FanVerse.Infrastructure.Features.Authentication.Identity.ApplicationUser", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -478,7 +666,7 @@ namespace FanVerse.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserToken<System.Guid>", b =>
                 {
-                    b.HasOne("FanVerse.Infrastructure.Identity.ApplicationUser", null)
+                    b.HasOne("FanVerse.Infrastructure.Features.Authentication.Identity.ApplicationUser", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -507,6 +695,11 @@ namespace FanVerse.Infrastructure.Persistence.Migrations
                     b.Navigation("Application");
 
                     b.Navigation("Authorization");
+                });
+
+            modelBuilder.Entity("FanVerse.Domain.Features.Organizations.OrganizationMembership", b =>
+                {
+                    b.Navigation("Roles");
                 });
 
             modelBuilder.Entity("OpenIddict.EntityFrameworkCore.Models.OpenIddictEntityFrameworkCoreApplication", b =>

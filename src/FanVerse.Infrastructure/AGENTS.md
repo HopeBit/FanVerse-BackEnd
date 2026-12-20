@@ -2,6 +2,7 @@
 
 Apply root `AGENTS.md` first. These rules supplement it for `src/FanVerse.Infrastructure/`.
 - This layer implements EF Core/Npgsql PostgreSQL persistence and ASP.NET Core Identity stores. Keep Domain and Application independent of infrastructure implementations.
+- Put feature-specific stores, persistence models, and EF mappings in `Features/<Feature>/`. Keep the shared `ApplicationDbContext` and EF migration chain together under `Persistence/`.
 - Treat Identity users, roles, external-provider links, organization membership and tenant constraints as sensitive. No invented production login provider or custom token issuer.
 - Migrations are source artifacts; a migration file generated locally does not mean it has been applied. Read `docs/architecture/DECISIONS.md` and the relevant approved spec before schema changes.
 - For proposed migrations review Up/Down, constraints, indexes, defaults, nullability, existing data, blocking locks, tenant boundaries, and rollout/rollback. Prefer safe expand/migrate/contract stages for breaking changes.

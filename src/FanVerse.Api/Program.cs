@@ -1,8 +1,17 @@
-using FanVerse.Api.Authentication;
+using FanVerse.Api.Features.Authentication.Browser.Development;
+using FanVerse.Api.Features.Authentication.Mobile;
+using FanVerse.Api.Features.Authentication.Mobile.SignIn;
+using FanVerse.Api.Features.Authentication.OpenIddict;
+using FanVerse.Api.Features.Authentication.PasswordRecovery;
+using FanVerse.Api.Features.Authentication.Registration;
+using FanVerse.Api.Features.Organizations.Authorization;
 using FanVerse.Api.OpenApi;
 using FanVerse.Api.Versioning;
-using FanVerse.Application.Profiles;
-using FanVerse.Infrastructure.Identity;
+using FanVerse.Application.Features.Organizations;
+using FanVerse.Application.Features.Profiles;
+using FanVerse.Infrastructure.Features.Authentication.Identity;
+using FanVerse.Infrastructure.Features.Organizations;
+using FanVerse.Infrastructure.Features.Profiles;
 using FanVerse.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -22,11 +31,14 @@ var connectionString = builder.Configuration
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
     options.UseNpgsql(connectionString));
 builder.Services.AddScoped<IUserProfileStore, EfUserProfileStore>();
+builder.Services.AddScoped<IOrganizationMembershipStore, OrganizationMembershipStore>();
 
 builder.Services
     .AddIdentityCore<ApplicationUser>(options =>
     {
         options.User.RequireUniqueEmail = true;
+        options.Lockout.MaxFailedAccessAttempts = 5;
+        options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(5);
         options.SignIn.RequireConfirmedEmail = !builder.Environment.IsDevelopment() ||
             builder.Configuration.GetValue<bool>("Auth:Registration:Enabled");
     })
@@ -39,12 +51,28 @@ builder.Services
     .AddIdentityCookies();
 
 builder.Services.AddOpenIddictServices(builder.Configuration, builder.Environment);
+builder.Services.AddMobileAuthentication(builder.Configuration);
+builder.Services.AddOrganizationAuthorization();
 builder.Services.AddAccountRegistration(builder.Configuration, builder.Environment);
+builder.Services.AddPasswordRecovery(builder.Configuration);
 
 var app = builder.Build();
 
 var registerLocalClient = app.Configuration.GetValue<bool>("Auth:RegisterLocalTestClient");
 var registerLocalUser = app.Configuration.GetValue<bool>("Auth:RegisterLocalTestUser");
+if (app.Configuration.GetValue<bool>("Auth:RegisterMobileOpenIddictClient"))
+{
+    await using var registrationHost = app;
+    if (registerLocalClient || registerLocalUser)
+    {
+        throw new InvalidOperationException("Mobile client provisioning must be an independent operation.");
+    }
+
+    await MobileClientRegistration.RegisterAsync(registrationHost.Services);
+    registrationHost.Logger.LogInformation("The fanverse-mobile OpenIddict client is ready.");
+    return;
+}
+
 if (registerLocalClient || registerLocalUser)
 {
     await using var registrationHost = app;
@@ -80,6 +108,7 @@ if (app.Environment.IsDevelopment())
     await db.Database.MigrateAsync();
 }
 
+app.UseStrictTokenTransport();
 app.UseHttpsRedirection();
 
 app.UseAuthentication();

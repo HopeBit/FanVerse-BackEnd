@@ -1,0 +1,92 @@
+FanVerse — unified issuer acceptance inventory
+Status: proposed, NOT RUN. Cases define desired behavior from the two client flows, account lifecycle, security boundaries and failure modes. They extend the earlier independent login scenarios in ../006-flutter-auth/login-acceptance-scenarios.txt to the new grant and shared issuer. Existing test names are intentionally kept in test-mapping.md.
+
+Legend: I = real HTTPS/API and isolated PostgreSQL integration; U = isolated unit test when useful, plus integration to confirm enforcement; E = real Flutter/web client end-to-end; O = operational/security/load test. Every denial checks no new usable token or unauthorized state change, and no unrelated account/session impact. Use fixture identities, synthetic secrets, a controlled clock and bounded concurrency. The credential layer must not process plaintext HTTP or unauthorized-client requests. A case is covered only after executing the asserted behavior on the new flow; old test evidence is a regression baseline.
+
+CLIENT AND PROTOCOL | Phase 1–2 | FR-IAM-01, DEC-04, FR-IAM-03
+C01 | I | Correct registered public client, custom grant, valid credentials and offline_access -> 200, access and refresh tokens; no browser redirect, cookie or ID token.
+C02 | I | Missing, unknown, empty or impersonated different client ID; reject without password checks or account counters changing.
+C03 | I | Registered web client or other native client requests custom grant; reject even if password is correct. The operator cannot enable the grant for unapproved clients by adding a permission alone.
+C04 | I | Mobile client requests authorization, implicit, password, client_credentials or other unsupported grants/endpoints; deny. Web standard grant remains available only where allowed.
+C05 | I | Flutter custom grant disabled; a correct request cannot mint credentials, web code exchange and independent account APIs remain available. Existing session refresh follows its independent configuration.
+C06 | I | No scope requested -> access-only token; offline_access -> renewable session; openid, mixed disallowed scopes and arbitrary resource/audience -> denial. No scope escalation.
+C07 | I | Register client on empty test DB, repeat provisioning, inspect exact persisted permissions; no duplicated registration or changes to unrelated clients. Conflicting existing registration fails closed. Production local-test registration remains disallowed.
+C08 | I | GET, JSON, missing content type, malformed percent-encoding or form, malformed repeated/ambiguous client/grant/email/password/scope fields, extra identity/role/resource fields; reject ambiguous requests and never accept client-supplied authority.
+C09 | U+I | Missing/empty/whitespace-invalid email, invalid email syntax, email above 256 characters, missing/empty or >1024-character password. Malformed requests cannot reach hashing or consume a normalized-account credential budget.
+C10 | U+I | Email normalization: case/outer whitespace variants map to same Identity account and account budget; distinct valid aliases remain distinct when registered separately. No unapproved email canonicalization.
+C11 | I | Exact existing password with spaces, Unicode and reserved form characters accepted; changed character, added/truncated characters or encoding mismatch denied. No implicit password trimming or new-password-policy checks at login.
+C12 | U+I | Form size, number of fields and encoded input at/below/above limits, including max-length valid percent-encoded credentials. Reject oversized requests before hashing; valid supported credentials must remain representable.
+C13 | I | Success/error response headers and JSON contract; token responses are uncacheable, generic OAuth errors preserve agreed semantics, secret request values and internal claims are absent.
+
+ACCOUNT ELIGIBILITY AND ABUSE | Phase 2, 4 | FR-IAM-01, NFR-03, SEC-10
+A01 | I | Correct local password, confirmed email, Fan or role-less account -> success; wrong password -> generic denial and persistent failed count for known eligible account.
+A02 | I | Unknown email, unconfirmed email, no local password, locked account, non-Fan staff role, mixed Fan/staff or unknown role, required MFA -> same credential error shape as bad password; no token issuance.
+A03 | I | Five consecutive failures including concurrent failures reach lockout without lost updates; valid password does not sign in during lockout; after expiry, eligible account can sign in.
+A04 | I | Successful eligible password verification resets failed count; next failure starts from the reset count. Simultaneous success/failures remain consistent with committed ordering.
+A05 | I | Failures distributed across web and Flutter share Identity's lockout state. Format-invalid or disallowed-client traffic cannot increase an account's password failure count.
+A06 | U+I | Account-limit boundary with normalized email variants and different IPs; rejected with 429 and positive Retry-After before hashing; opens after window ends.
+A07 | I | Many accounts behind one trusted IP; attack on account A cannot use B's account budget. IP limit applies independently and global limits prevent unlimited expensive attempts.
+A08 | I+O | Requests across two or more replicas obey the effective aggregate budget. Untrusted X-Forwarded-For or equivalent headers cannot evade limiting. Bound partition memory under high-cardinality spray.
+A09 | I+O | Known wrong-password, unknown-account and ineligible-account error status/body/headers do not expose existence. Repeated timing distributions use equivalent bounded dummy password work where applicable; investigate meaningful gaps.
+A10 | I | Database failure before lookup, during failure-count write, during credential verification or authorization persistence -> no new usable session, safe failure and recoverable subsequent legitimate login.
+A11 | I | Password reset commits after password verification but before initial authorization attachment -> reject stale login; reset after authorization creation closes that authorization; no old-password session survives either ordering.
+A12 | I | Repeated initial login requests (including same account on two devices) create independent authorizations; no session is shared by guessing device identifiers; no unintended duplicate account.
+A13 | I | Eligibility changes during login (email confirmation removed, role added, MFA enabled or account deleted) cannot produce a usable newly ineligible mobile grant.
+
+IDENTITY, TOKEN VALIDATION AND AUTHORIZATION | Phase 1–3 | FR-IAM-03, FR-IAM-04
+P01 | I | Same Identity user signs in on web and Flutter; validated access tokens identify same GUID, issuer and audience. Both can GET/PATCH their own permitted profile fields without new account creation.
+P02 | I | Different accounts, supplied another user ID in query/body, forged subject or role claims; deny access to another account's data and prevent mass-assignment of roles or identity.
+P03 | I | Missing bearer, malformed, tampered, untrusted issuer/signature/audience, expired or wrong-kind token (ID, code, refresh, recovery proof or legacy credentials after retirement); reject protected access without data disclosure.
+P04 | I | Access before expiry, at expiry and beyond documented skew. Committed authorization revocation immediately denies access even inside its original lifetime.
+P05 | I | Mobile access with matching staff membership, manipulated client claim, promoted role or missing/ambiguous origin -> denial on staff-web routes. Remain denied after app role promotion; a token cannot change channel via refresh.
+P06 | I | Approved web client with genuine grant and active organization membership/operation role is allowed; unrelated organization, wrong role, inactive membership, unknown operation or revoked membership denied. Web token from unapproved client fails staff policy.
+P07 | I | Email unconfirmed, MFA enabled, restricted role added or account deleted after mobile issuance -> next protected mobile access and refresh denied. Temporary lockout blocks initial login/refresh according to policy while existing otherwise-valid access does not gain privileges.
+P08 | I | Security stamp and other private server metadata absent from returned public claims/ID token. Client and authorization origin cannot be influenced by request body or refresh scope.
+P09 | I | Legacy/mobile and new OpenIddict access coexist only while configured; selection validates the actual credential and never falls back to another identity on invalid input.
+
+RENEWAL AND REPLAY | Phase 3 | SEC-09, NFR-03
+R01 | I | Valid refresh -> new access/refresh pair within same authorization and client; prior refresh marked consumed; original 14-day maximum expiry never extends.
+R02 | I | Refresh with no scope, same scope, or broader scope; only permitted original scope survives. Initial access-only flow cannot obtain a refresh token afterwards without new login.
+R03 | I | Expired, missing, malformed, tampered, revoked or wrong-kind refresh token -> rejection without issuance or unrelated revocation.
+R04 | I | Web client presents mobile refresh, mobile client presents web refresh, or unknown client presents either; reject before redemption and preserve victim authorization.
+R05 | I | Replay consumed refresh after success -> reject and revoke whole affected authorization, including successor and access credentials; independent devices, web sessions and another account remain active.
+R06 | I | Concurrent requests using same valid refresh -> at most one redemption succeeds; once replay revocation commits, every descendant from that authorization is unusable, including a response issued during the race.
+R07 | I | Refresh when account becomes locked, unconfirmed, MFA-enabled, restricted or security stamp changed -> reject without new valid token; no privilege escalation.
+R08 | I | Database failure before/during redemption -> no duplicate usable successor; verify predecessor state and safe retry only when rollback is established. Failure after redemption or lost HTTP response -> safe fresh-login path.
+R09 | I | Failure writing replay revocation -> reject replay and record safe transient/security event. Never report revocation as committed; subsequent verified recovery/attempt cannot restore a revoked grant.
+R10 | I | Absolute refresh expiry at boundary and attempted refresh chain beyond deadline; enforce original deadline including clock behavior. Unrelated family can still renew.
+
+LOGOUT AND ACCOUNT LIFECYCLE | Phase 3 | FR-IAM-01, SEC-09
+L01 | I | Logout via mobile refresh closes only its grant; current access and refresh rejected after commit; independent device and web grants still valid.
+L02 | I | Revocation using redeemed predecessor, repeated valid request, unknown token, expired or wrong token type; defined idempotent protocol behavior without exposing existence or revoking the wrong family.
+L03 | I | Wrong client presents otherwise-valid or consumed refresh for revoke; no victim revocation. Valid client can still renew/revoke its own grant.
+L04 | I | Current-device revocation overlaps refresh; any committed successor is unusable after logout. Two concurrent logout requests converge on revoked state.
+L05 | I | Database failure during revoke -> caller receives safe failure, never false success; after rollback a legitimate retry can close family. Confirm committed revocation visible across replicas.
+L06 | I | Logout-all with valid mobile bearer and correct current password closes that account's web, mobile and enabled legacy sessions and invalidates stale browser cookie authorization. Other account unaffected.
+L07 | I | Logout-all with no/expired/revoked/wrong-channel bearer, incorrect password, forged target user or failed write -> no unintended revocation. Failed password confirmation follows shared lockout policy.
+L08 | I | Logout-all races fresh authorization and refresh; no pre-revocation account version survives. Fresh eligible sign-in after the change succeeds as a new grant.
+L09 | I | Native signup email request, proof, password selection, valid completion and custom-grant sign-in with same new user; expired/incorrect proof or duplicate completion cannot overwrite an account or create a grant.
+L10 | I | Password recovery request and read-only link opening do not revoke; valid completion changes password and revokes all account families. Old password/credentials fail; new password signs in. Unrelated account remains active.
+L11 | I | Reused, expired, wrong-purpose and cross-account recovery proof denied; reset write failure rolls back password and revocations. Race reset versus mobile/web login or refresh closes stale families.
+
+WEB REGRESSION | Phase 1, 3, 6 | FR-IAM-01, FR-IAM-03
+W01 | I+E | Registered web client, valid redirect, state/nonce where used, Identity form and PKCE S256 code exchange succeed; existing cookie and account mapping preserved.
+W02 | I | Incorrect redirect, unregistered client, missing/invalid PKCE, replayed/expired code, wrong client or unsupported scope/prompt; no token or unsafe redirect.
+W03 | I | Missing/invalid antiforgery, invalid return URL, wrong credentials, locked user or stale cookie; deny as existing policy requires. Cookie Secure/HttpOnly/SameSite protections retained.
+W04 | I+E | Web logout confirmation GET is read-only; authorized POST clears browser cookie and validates post-logout redirect. Existing refresh/client restrictions and current grant semantics unchanged.
+W05 | I | Web profile, staff policy, registration, recovery, refresh and revoke tests pass with new grant disabled and enabled; no broader web scope or permission granted accidentally.
+
+OPERATIONS AND CLIENT TRANSITION | Phase 4–6 | NFR-03, NFR-16, SEC-10
+O01 | I+O | Cleartext HTTP at token and revoke endpoints rejected without credential processing; proxy forwarding happens only through trusted paths. Client validates HTTPS certificate and issuer; no insecure bypass.
+O02 | I+O | Anomaly, bad credential, lockout, throttle and reuse events available with correlation, excluding passwords, raw tokens, email proofs, sensitive URLs/body, raw bearer header and unnecessary PII. Verify proxy, application and client logs.
+O03 | O | Defined concurrent-load exercise on separate and contested accounts, shared network, login/refresh/revoke mixtures and replicas; measure p50/p95/p99, throughput, errors, CPU, pool/lock waits and bounded limiter memory; compare to agreed workload targets.
+O04 | O | Key/configuration compatibility on replicas, persistent keys, TLS, revocation visibility and safe credential handling after restart; missing or invalid issuer/key config fails safe.
+O05 | I+O | Legacy issuance off, old session lifecycle still works as declared; disable old validation and refresh together at final cutover, leave account operations available. Post-retirement legacy sign-in/refresh are unavailable; only OpenIddict issues new login tokens.
+O06 | O | Feature rollback reverts eligible issuance path without resurrecting revoked sessions, changing user identifiers or dropping schema; verify no stale authorization or privilege expansion.
+O07 | E | Flutter Login correct credentials reaches first protected screen without browser; invalid input, canceled login, double-tap, stale response, offline, or timeout leaves deterministic UI and no unintended active account.
+O08 | E | Flutter token storage is platform-protected, atomic pair replacement, serialized refresh, restart and lost response handled safely. Switching accounts clears old user cache; no secret logged or embedded in app.
+O09 | E | Flutter logout confirmation cancel preserves session, confirmed logout revokes online, uncertain server result is distinguishable from confirmed server logout while local UI stops protected activity. Revoked/expired/replayed session prompts fresh login.
+O10 | E | Native email signup/recovery deep links on Android/iOS when installed/running/closed/absent; restrict host and flow, expired/foreign link fails safely, email proof and new password used correctly. Existing Flutter registration/recovery experience preserved.
+O11 | E+O | Web callback/CORS and Flutter integration use actual documented endpoint, client ID, scope, OAuth response/errors and tested TLS base URL. Document tested revisions, deployment security review and unrun device/staging checks before release.
+
+References: https://www.rfc-editor.org/rfc/rfc9700.html ; https://www.rfc-editor.org/rfc/rfc6749.html ; https://documentation.openiddict.com/configuration/application-permissions.html ; spec.md ; plan.md.

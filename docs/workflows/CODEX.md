@@ -1,5 +1,9 @@
 # Working with Codex on FanVerse
 
+## GitHub integration workflow
+
+The GitHub repository's default branch is `develop`. As verified on 20 December 2026, both `develop` and `main` have a pull-request requirement, non-fast-forward restrictions and deletion protection. Start a scoped local feature branch from the current `develop`, prepare coherent Conventional Commits, and run the relevant verification. Submit a PR into `develop` when the developer authorizes publication. Follow the team's release process for promotion to `main`. The CI workflow validates pull requests and pushes to both long-lived branches. Verify the live branch rules before publication; keep deployment secrets outside the repository.
+
 ## Route tasks by risk, not bureaucracy
 **Lightweight (docs, tests-only, formatting, small bug with no auth/API/DB effect):** inspect current files and relevant references; document the expected change and acceptance test in the task or PR description; implement, run focused checks and review. A separate spec folder is optional.
 

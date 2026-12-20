@@ -1,0 +1,13 @@
+<h1>Reset your FanVerse password</h1>
+
+@if (ViewData["RecoveryError"] is string error)
+{
+    <p role="alert">@error</p>
+}
+
+<form method="post" action="@Url.Action("Forgot", "PasswordRecovery")">
+    @Html.AntiForgeryToken()
+    <label for="email">Email</label>
+    <input id="email" name="Email" type="email" autocomplete="email" maxlength="256" required />
+    <button type="submit">Send reset link</button>
+</form>
