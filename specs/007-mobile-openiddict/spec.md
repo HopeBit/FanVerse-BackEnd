@@ -70,7 +70,7 @@ For a current-device logout submit `client_id=fanverse-mobile`, `token=<refresh-
 | Request exceeds configured bound | Reject before password work, use 413 for body size violations |
 | Database, issuer or issuance dependency fails | Fail closed; return safe transient/server error, distinguish from credential failure without exposing internals. Never confirm uncommitted revocation. |
 
-Reuse `AccountAuthInput` (trim and validate an email up to 256 characters), Identity's email normalizer, and exact password processing (1–1024 characters, preserving spaces and Unicode; do not reinterpret historical passwords according to signup policy). Bound encoded form request size and parameter count before parsing or hashing. Start from the existing 8 KiB body bound, validate compatibility for percent-encoded supported values, and adjust the bound explicitly if needed to admit every valid email/password combination. Reject ambiguous fields. Client or role fields supplied outside the accepted form cannot influence the principal.
+Reuse `AccountAuthInput` (trim and validate an email up to 256 characters), Identity's email normalizer, and exact password processing (1–1024 characters, preserving spaces and Unicode; do not reinterpret historical passwords according to signup policy). The implemented token request limit is 32 KiB before parsing, with at most 16 form values and 128-character keys. The encoded form needs more room than the previous 8 KiB JSON request limit because URL encoding expands Unicode credentials and token values. Reject ambiguous fields. Client or role fields supplied outside the accepted form cannot influence the principal.
 
 ### Account eligibility and rate controls
 

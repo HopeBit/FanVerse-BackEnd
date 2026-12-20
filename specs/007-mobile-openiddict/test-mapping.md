@@ -1,6 +1,6 @@
 # Test mapping and implementation targets
 
-**Status** Source inspection only. All [acceptance cases](acceptance-cases.txt) remain NOT RUN for the new mobile grant. The existing test methods below are reusable regression coverage and fixture patterns, with proposed additions noted. They test the previous native issuer or the existing browser flow and do not establish that the new grant works.
+**Status** Initial inventory mapping plus local implementation evidence. The existing test methods below were reviewed as reusable regression coverage. The actual `Mobile/SignIn/MobileLoginGrantTests.cs` suite contains 15 new grant and session integration tests, and `Features/Organizations/OrganizationAuthorizationTests.cs` exercises the same user's real web and mobile grants. See [verification](verification.md#acceptance-evidence-and-remaining-risk) for the exercised scenarios and remaining cases. This mapping does not mark every variant of the 72-case inventory as passed.
 
 The proposed test slices live in `tests/FanVerse.IntegrationTests/Features/Authentication/` under the existing feature ownership conventions. Reuse `Fixtures/HttpsTestApp.cs` and the existing PostgreSQL test isolation, account builders, protocol helpers, clock, write-failure injectors and concurrency barriers. Keep common test utilities in `Fixtures` only when multiple test slices consume them.
 

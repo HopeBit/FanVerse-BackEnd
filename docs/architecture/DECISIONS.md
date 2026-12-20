@@ -55,7 +55,7 @@ Decision entries are intended to preserve deliberate choices and show what is *n
 
 ## ADR-007 — Unified OpenIddict issuance for Flutter
 
-**Status** Architecture direction accepted as relayed by the backend developer on 20 December 2026. The backend developer authorized implementation of the reviewed specification; verification remains pending. Applies to the authentication portion of SRS DEC-04. [Approval and specification](../../specs/007-mobile-openiddict/spec.md#acceptance-and-approval-record) · [Implementation plan](../../specs/007-mobile-openiddict/plan.md).
+**Status** Architecture direction accepted as relayed by the backend developer on 20 December 2026. The backend developer authorized implementation of the reviewed specification. Applies to the authentication portion of SRS DEC-04. Backend verification and remaining release gates are tracked in the [verification record](../../specs/007-mobile-openiddict/verification.md). [Approval and specification](../../specs/007-mobile-openiddict/spec.md#acceptance-and-approval-record) · [Implementation plan](../../specs/007-mobile-openiddict/plan.md).
 
 **Decision** Web sign-in retains Authorization Code + PKCE under ADR-004. Flutter authenticates directly using a restricted first-party extension grant on the same OpenIddict issuer. Both use the same Identity user and stable `sub`/account mapping. Permit the custom grant for the registered mobile client only. Require HTTPS, short access lifetime, rotating refresh tokens with reuse detection, account lockout, rate limiting, safe anomaly logging, and security review. Retire the separate opaque mobile issuer selected by ADR-006 after verified transition. The existing native registration and recovery use cases stay part of the account lifecycle.
 
