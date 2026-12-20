@@ -25,4 +25,4 @@ Preferred team, fan interests, and onboarding role selection remain open under `
 
 ## Sprint 02 profile acceptance
 
-The working fields for [BE-02](https://app.clickup.com/t/z8rctey0xe) are the existing approved `displayName` and `locale`. Acceptance evidence should include a new access token for the same account, a two-account ownership check, invalid input, and the migration for the stored fields. Ask the Product Manager to confirm the fields for this sprint. Preferred team and interests require defined source identifiers and a reviewed change to the profile schema and API before implementation.
+The working fields for [BE-02](https://app.clickup.com/t/z8rctey0xe) are the existing approved `displayName` and `locale`. The backend developer deferred preferred team and fan interests beyond this sprint during the account-recovery discussion. These fields remain open under `FR-IAM-02` and require defined source identifiers and a reviewed profile contract before implementation. Acceptance evidence should include a new access token for the same account, a two-account ownership check, invalid input, and the migration for the stored fields.

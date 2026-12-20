@@ -14,6 +14,24 @@ These are implementer defaults, not a claim that the current code already satisf
 - Use DI-managed service lifetimes. Never resolve scoped `DbContext` from a singleton. Avoid embedding business rules in HTTP handlers.
 - Use structured logs with request correlation. Do not log raw tokens, passwords, secrets, consent details, or raw PII.
 
+## Feature structure and ownership
+
+Organize vertical slices by feature inside the existing projects. A slice keeps the files for a use case easy to find across projects. The project references continue to enforce the dependency direction. Start with `Features/<Feature>/` and add a subfolder such as `Authentication/Browser/SignIn/` when several files own that use case together.
+
+| Project or folder | Owns |
+| --- | --- |
+| `FanVerse.Api/Features/` | Controllers, request and response contracts, feature HTTP and authentication adapters, and Razor views. |
+| `FanVerse.Application/Features/` | Use cases, application models, and interfaces owned by the consuming feature. |
+| `FanVerse.Domain/Features/` | Entities, value objects, and invariants for features with domain behavior. |
+| `FanVerse.Infrastructure/Features/` | Feature stores, persistence models, and EF mappings. |
+| `FanVerse.Infrastructure/Persistence/` | The shared `ApplicationDbContext` and EF migration chain. |
+| `FanVerse.IntegrationTests/Features/` | End-to-end checks grouped under the same feature name. Reusable host setup belongs in `Fixtures/`. |
+
+- Keep related code next to its use case. Promote a component to a shared folder when it has distinct consumers and a clear shared responsibility. Keep configuration and cross-feature startup concerns at the project boundary.
+- Put a browser slice's templates in its `Views/` folder. Return them with explicit application-relative `.cshtml` paths, for example `~/Features/Authentication/Browser/SignIn/Views/Login.cshtml`. Verify view rendering and form submissions after a move. [ASP.NET Core view discovery](https://learn.microsoft.com/en-us/aspnet/core/mvc/views/overview?view=aspnetcore-10.0#view-discovery)
+- Use an aggregate root when a group of business objects must preserve an invariant together. The root is an entity that owns state transitions for that group. For example, a future aggregate with dependent entries would expose named operations on its root to add or remove those entries while enforcing its rules. A DTO, controller, EF persistence model, or ordinary CRUD feature can stay simple. [Microsoft .NET DDD guidance](https://learn.microsoft.com/en-us/dotnet/architecture/microservices/microservice-ddd-cqrs-patterns/ddd-oriented-microservice)
+- Match each explicit namespace to its project and folder path, for example `FanVerse.Api.Features.Authentication.Registration`. For namespace changes, update fully qualified references in C#, Razor, the current EF model snapshot, log category filters, and test filters. Preserve historical migration artifacts. Verify HTTP routes, authentication, and persistence behavior after the move.
+
 ## Design principles
 
 Apply SOLID to new code and refactoring. Use the smallest design that keeps responsibilities and contracts clear.

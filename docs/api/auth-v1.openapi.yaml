@@ -7,6 +7,155 @@ externalDocs:
   description: Browser flows, error handling and Flutter integration
   url: https://github.com/HopeBit/FanVerse-BackEnd/blob/main/docs/api/sprint-01.md
 paths:
+  /v1/auth/sessions:
+    post:
+      summary: Sign in directly from the official Flutter app
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email, maxLength: 256 }
+                password: { type: string, format: password, minLength: 1, maxLength: 1024 }
+      responses:
+        '201': { $ref: '#/components/responses/MobileCredentials' }
+        '400': { description: Invalid request. }
+        '401': { description: Generic invalid credentials or ineligible account. }
+        '404': { description: Mobile issuance is disabled. }
+        '429': { description: A sign-in limit was reached. Use Retry-After if present. }
+        '503': { description: Sign-in is temporarily unavailable. }
+  /v1/auth/sessions/refresh:
+    post:
+      summary: Replace the current mobile credential pair
+      description: The absolute session deadline stays fixed. A recognized replay revokes the family. An ambiguous network result requires sign-in.
+      security: []
+      requestBody:
+        $ref: '#/components/requestBodies/MobileRefresh'
+      responses:
+        '200': { $ref: '#/components/responses/MobileCredentials' }
+        '400': { description: Malformed or wrong-kind credential. }
+        '401': { description: "Unknown, expired, revoked, replayed or ineligible session." }
+        '404': { description: Mobile session validation is disabled. }
+        '429': { description: Too many refresh requests. }
+        '503': { description: Refresh is unavailable and the result may be ambiguous. }
+  /v1/auth/sessions/revoke:
+    post:
+      summary: Revoke one mobile session
+      description: A current or eligible consumed refresh credential can revoke the same family. Repeated calls are safe.
+      security: []
+      requestBody:
+        $ref: '#/components/requestBodies/MobileRefresh'
+      responses:
+        '204': { description: "Session revoked, already inactive or unknown." }
+        '400': { description: Malformed or wrong-kind credential. }
+        '404': { description: Mobile session validation is disabled. }
+        '429': { description: Too many revocation requests. }
+        '503': { description: Server revocation could not be confirmed. }
+  /v1/auth/sessions/revoke-all:
+    post:
+      summary: Sign out the account on all devices and browsers
+      description: Requires a current mobile access token and the current password. Revokes both channels in one transaction.
+      security:
+        - Bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password: { type: string, format: password, minLength: 1, maxLength: 1024 }
+      responses:
+        '204': { description: All of the account's current sessions were revoked. }
+        '400': { description: Invalid request. }
+        '401': { description: The mobile access credential was rejected. }
+        '403': { description: Current password confirmation failed. }
+        '429': { description: Too many confirmation attempts. }
+        '503': { description: Account-wide revocation could not be confirmed. }
+  /v1/auth/registration/request:
+    post:
+      summary: Request a mobile email verification link
+      security: []
+      requestBody:
+        $ref: '#/components/requestBodies/AccountEmail'
+      responses:
+        '202': { description: Generic response. The verification proof is delivered by email. }
+        '400': { description: Invalid input. }
+        '404': { description: Mobile registration is disabled. }
+        '429': { description: Too many requests. }
+        '503': { description: Email delivery is temporarily unavailable. }
+  /v1/auth/registration/complete:
+    post:
+      summary: Choose a password after verifying the registration email
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [proof, password]
+              properties:
+                proof: { type: string, maxLength: 4096 }
+                password: { type: string, format: password, minLength: 1, maxLength: 128 }
+      responses:
+        '204': { description: Registration completed. Continue to sign-in. }
+        '400': { description: Invalid or expired proof or invalid password. }
+        '404': { description: Mobile registration is disabled. }
+        '429': { description: Too many requests. }
+        '503': { description: Registration is temporarily unavailable. }
+  /v1/auth/password-recovery/request:
+    post:
+      summary: Request a mobile password recovery link
+      security: []
+      requestBody:
+        $ref: '#/components/requestBodies/AccountEmail'
+      responses:
+        '202': { description: Generic response whether or not an eligible account exists. }
+        '400': { description: Invalid input. }
+        '404': { description: Mobile recovery is disabled. }
+        '429': { description: Too many requests. }
+        '503': { description: Recovery is temporarily busy. }
+  /v1/auth/password-recovery/complete:
+    post:
+      summary: Reset a password and invalidate both web and mobile sessions
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [userId, proof, newPassword]
+              properties:
+                userId: { type: string, format: uuid }
+                proof: { type: string, maxLength: 4096 }
+                newPassword: { type: string, format: password, minLength: 1, maxLength: 128 }
+      responses:
+        '204': { description: Password reset committed. Continue to sign-in. }
+        '400': { description: "Invalid, expired or used proof, wrong account, or invalid password." }
+        '404': { description: Mobile recovery is disabled. }
+        '429': { description: Too many requests. }
+        '503': { description: Password recovery is temporarily unavailable. }
+  /mobile/account/register/complete:
+    get:
+      summary: Verified registration app link or browser instructions
+      description: Opening this link does not create an account. The app submits the proof to the mobile registration completion endpoint.
+      responses:
+        '200': { description: Instructions for opening the app when the OS does not route the link. }
+        '404': { description: Mobile registration is disabled. }
+  /mobile/account/reset-password:
+    get:
+      summary: Verified password recovery app link or browser instructions
+      description: Opening this link makes no account changes. The app submits the proof and new password explicitly.
+      responses:
+        '200': { description: Instructions for opening the app when the OS does not route the link. }
+        '404': { description: Mobile recovery is disabled. }
   /connect/authorize:
     get:
       summary: Start browser authorization
@@ -57,6 +206,116 @@ paths:
           description: Identity cookie issued. Continue at the local authorization URL.
         '400':
           description: Invalid form, antiforgery or sign-in failure.
+  /account/register:
+    get:
+      summary: Open the browser registration form
+      responses:
+        '200': { description: HTML email form with antiforgery protection. }
+        '404': { description: Registration is disabled. }
+    post:
+      summary: Request a browser registration link
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [email, __RequestVerificationToken]
+              properties:
+                email: { type: string, format: email, maxLength: 256 }
+                __RequestVerificationToken: { type: string }
+      responses:
+        '302': { description: Redirect to the same check-email page for new and existing accounts. }
+        '400': { description: Invalid email address or antiforgery proof. }
+        '404': { description: Registration is disabled. }
+        '429': { description: Too many registration requests from this IP address. }
+        '503': { description: Email delivery is temporarily unavailable. }
+  /account/register/complete:
+    get:
+      summary: Open the password form from a registration link
+      description: A valid link displays the form. Opening the link does not create an account.
+      parameters:
+        - { in: query, name: proof, required: true, schema: { type: string, maxLength: 4096 } }
+      responses:
+        '200': { description: HTML password form with antiforgery protection. }
+        '400': { description: Invalid or expired registration proof. }
+        '404': { description: Registration is disabled. }
+    post:
+      summary: Complete registration for the verified email address
+      description: A repeat submission preserves the existing account and its credentials.
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [proof, password, confirmPassword, __RequestVerificationToken]
+              properties:
+                proof: { type: string, maxLength: 4096 }
+                password: { type: string, format: password, minLength: 1, maxLength: 128 }
+                confirmPassword: { type: string, format: password, minLength: 1, maxLength: 128 }
+                __RequestVerificationToken: { type: string }
+      responses:
+        '302': { description: Redirect to the registration confirmation page. }
+        '400':
+          description: Invalid form, antiforgery proof, registration proof or password.
+        '404': { description: Registration is disabled. }
+        '429': { description: Too many completion requests from this IP address. }
+  /account/forgot-password:
+    get:
+      summary: Open the browser password recovery form
+      responses:
+        '200': { description: HTML email form with antiforgery protection. }
+        '404': { description: Password recovery is disabled. }
+    post:
+      summary: Request a recovery email
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [email, __RequestVerificationToken]
+              properties:
+                email: { type: string, format: email, maxLength: 256 }
+                __RequestVerificationToken: { type: string }
+      responses:
+        '302': { description: Redirect to the generic confirmation for this request. }
+        '400': { description: Invalid input or antiforgery proof. }
+        '404': { description: Password recovery is disabled. }
+        '429': { description: Too many requests from this IP address. }
+        '503': { description: Password recovery is temporarily busy. }
+  /account/reset-password:
+    get:
+      summary: Open a reset link in the browser
+      parameters:
+        - { in: query, name: userId, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: proof, required: true, schema: { type: string, maxLength: 4096 } }
+      responses:
+        '200': { description: HTML password form with antiforgery protection. }
+        '400': { description: Invalid or expired reset link. }
+        '404': { description: Password recovery is disabled. }
+    post:
+      summary: Confirm the new password and invalidate existing sessions
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [userId, proof, password, confirmPassword, __RequestVerificationToken]
+              properties:
+                userId: { type: string, format: uuid }
+                proof: { type: string, maxLength: 4096 }
+                password: { type: string, format: password, maxLength: 128 }
+                confirmPassword: { type: string, format: password, maxLength: 128 }
+                __RequestVerificationToken: { type: string }
+      responses:
+        '302': { description: Redirect to password reset confirmation. Sign in again with the new password. }
+        '400': { description: Invalid input or invalid proof. }
+        '404': { description: Password recovery is disabled. }
+        '429': { description: Too many requests from this IP address. }
+        '503': { description: Password recovery could not complete and can be retried. }
   /connect/token:
     post:
       summary: Exchange an authorization code or rotate a refresh token
@@ -166,6 +425,7 @@ paths:
           $ref: '#/components/responses/Me'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '503': { description: The mobile session store is temporarily unavailable. }
     patch:
       summary: Update the current account's profile
       security:
@@ -202,10 +462,49 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '415':
           description: Unsupported media type.
+        '503': { description: The mobile session store is temporarily unavailable. }
 components:
   securitySchemes:
-    Bearer: { type: http, scheme: bearer, bearerFormat: JWT }
+    Bearer:
+      type: http
+      scheme: bearer
+      description: FanVerse OpenIddict access token or first-party mobile access token where allowed.
+  requestBodies:
+    AccountEmail:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [email]
+            properties:
+              email: { type: string, format: email, maxLength: 256 }
+    MobileRefresh:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [refreshToken]
+            properties:
+              refreshToken: { type: string, format: password, minLength: 49, maxLength: 49 }
   responses:
+    MobileCredentials:
+      description: A mobile session credential pair. Store the refresh token using platform-protected storage.
+      headers:
+        Cache-Control:
+          schema: { type: string }
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [accessToken, refreshToken, tokenType, accessExpiresIn, refreshExpiresAt]
+            properties:
+              accessToken: { type: string, format: password }
+              refreshToken: { type: string, format: password }
+              tokenType: { const: Bearer }
+              accessExpiresIn: { type: integer, minimum: 0, maximum: 900 }
+              refreshExpiresAt: { type: string, format: date-time }
     Me:
       description: Current account's profile.
       content:

@@ -43,9 +43,29 @@ Decision entries are intended to preserve deliberate choices and show what is *n
 
 **Consequences** Keep HTTP request handling and dependency composition in `FanVerse.Api`. Keep application rules in their existing layers. Preserve OpenIddict's token endpoint handling for authorization code exchange.
 
+## ADR-006 — First-party Flutter sessions
+
+**Status** Accepted for implementation as recorded in the [mobile feature approval](../../specs/006-flutter-auth/spec.md#approval-record).
+
+**Decision** Official Flutter forms submit directly to FanVerse over HTTPS. Identity accounts are shared with the web. Mobile access and rotating refresh credentials are opaque and backed by PostgreSQL session state. Profile access uses credential-specific validation and one internal GUID. Account recovery revokes both channels in the password transaction. OpenIddict remains the web issuer under ADR-004. [SRS amendment](../requirements/FanVerse_SRS_FR-IAM-01_amendment.pdf) · [Architecture and trade-offs](../../specs/006-flutter-auth/architecture-review.md#13-proposed-adr-006--first-party-flutter-session-boundary)
+
+**Release gates** Keep issuance disabled until the session lifecycle, staging operations and physical-device acceptance are verified. [Verification checklist](../../specs/006-flutter-auth/verification.md)
+
+**Successor decision** ADR-007 selects unified OpenIddict issuance for Flutter. ADR-006 remains the description of the existing native issuer until the reviewed transition has shipped.
+
+## ADR-007 — Unified OpenIddict issuance for Flutter
+
+**Status** Architecture direction accepted as relayed by the backend developer on 20 December 2026. The backend developer authorized implementation of the reviewed specification; verification remains pending. Applies to the authentication portion of SRS DEC-04. [Approval and specification](../../specs/007-mobile-openiddict/spec.md#acceptance-and-approval-record) · [Implementation plan](../../specs/007-mobile-openiddict/plan.md).
+
+**Decision** Web sign-in retains Authorization Code + PKCE under ADR-004. Flutter authenticates directly using a restricted first-party extension grant on the same OpenIddict issuer. Both use the same Identity user and stable `sub`/account mapping. Permit the custom grant for the registered mobile client only. Require HTTPS, short access lifetime, rotating refresh tokens with reuse detection, account lockout, rate limiting, safe anomaly logging, and security review. Retire the separate opaque mobile issuer selected by ADR-006 after verified transition. The existing native registration and recovery use cases stay part of the account lifecycle.
+
+**Exception and residual risk** The mobile initial password exchange is an application-specific OAuth extension outside the standard OIDC flow and carries the credential-exposure and MFA limitations explained in RFC 9700 section 2.4. A public mobile client ID is a permission boundary, not proof of a genuine app instance. Document the explicit exception in FR-IAM-01, retain server-side role/tenant checks and distinguish mobile grants from approved web grants using server-owned metadata. [Amendment text](../../specs/007-mobile-openiddict/spec.md#dec-04-and-fr-iam-01-amendment) · [RFC 9700](https://www.rfc-editor.org/rfc/rfc9700.html#section-2.4).
+
+**Transition and release** The proposed contract, client provisioning and acceptance cases are recorded in the feature specification. Preserve independent session families, password reset and revocation across both paths. Retain the existing schema through rollout/rollback. Keep issuance gated until backend, security, integration and device acceptance requirements have been satisfied. Production client identifiers, release operations, and unrelated tenant decisions remain open.
+
 ## Open decisions that block production claims
 - SRS DEC-03: formal .NET stack approval.
-- SRS DEC-04: production issuer configuration and tenant role/invite policy. ADR-004 records the selected issuer framework.
+- SRS DEC-04: production issuer configuration and tenant role/invite policy. ADR-004 and ADR-007 record the selected shared-issuer direction; ADR-006 records the current legacy mobile implementation during the transition.
 - SRS DEC-07: hosting region, retention and privacy/legal review.
 - RPO/RTO, backups/restore test, monitoring and alert thresholds.
 - Deployment topology and production secret management.

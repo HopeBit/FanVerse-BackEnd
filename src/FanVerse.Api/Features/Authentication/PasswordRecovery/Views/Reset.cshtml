@@ -1,0 +1,22 @@
+@model FanVerse.Api.Features.Authentication.PasswordRecovery.PasswordResetForm
+
+<h1>Choose a new FanVerse password</h1>
+
+@if (ViewData["RecoveryError"] is string error)
+{
+    <p role="alert">@error</p>
+}
+
+<form method="post" action="@Url.Action("Reset", "PasswordRecovery")">
+    @Html.AntiForgeryToken()
+    <input type="hidden" name="UserId" value="@Model.UserId" />
+    <input type="hidden" name="Proof" value="@Model.Proof" />
+
+    <label for="password">New password</label>
+    <input id="password" name="Password" type="password" autocomplete="new-password" maxlength="128" required />
+
+    <label for="confirm-password">Confirm password</label>
+    <input id="confirm-password" name="ConfirmPassword" type="password" autocomplete="new-password" maxlength="128" required />
+
+    <button type="submit">Reset password</button>
+</form>

@@ -1,0 +1,60 @@
+FanVerse login test matrix
+Requirement: FR-IAM-01 and the accepted Flutter authentication amendment.
+Scope: backend sign-in from request through credential issuance and first authenticated profile call. Account registration, password recovery, refresh, and logout have separate suites. Their effects on subsequent sign-in are included below. Flutter screens, device storage, external sign-in providers, and deployment infrastructure require separate acceptance checks.
+
+FLUTTER  POST /v1/auth/sessions
+M01 [PostgreSQL] A confirmed Fan account gets 201, an access and a refresh token, bearer metadata and no-store. No cookie is issued. The first profile request returns the same account as web. PostgreSQL stores only digests.
+    MobileSessionTests.SignIn_UsesTheSameAccountAsTheBrowserAndStoresOnlyDigests
+M02 [PostgreSQL] A confirmed account with no assigned role can sign in. Trim/case variations in email use the same account. A second sign-in issues independent credentials. A password at the request length ceiling still reaches credential validation.
+    MobileSessionTests.SignIn_NormalizesEmailAndIssuesIndependentSessions; SignIn_WhenPasswordIsAtTheLengthLimit_ValidatesCredentials
+M03 [PostgreSQL] Wrong password, unknown email, unconfirmed email, locked account, 2FA enabled, a restricted role (including a Fan with an additional restricted role), and an account without a password all return the same 401. No cookie, credentials, or session rows.
+    MobileSessionTests.SignIn_RejectsIneligibleAccountsWithoutExposingTheReason
+M04 [HTTPS + PostgreSQL] Missing body, malformed JSON, missing/blank/invalid/overlong email or email with a display name, missing/empty/overlong password, unsupported content type, and a body over 8 KiB are rejected before authentication. A subsequent valid request can sign in.
+    MobileSessionTests.SignIn_WhenRequestIsInvalid_RejectsWithoutUsingTheAccountBudget; SignIn_WhenBodyExceedsLimit_Returns413
+M05 [PostgreSQL] Consecutive failures trigger Identity lockout. Correct credentials during lockout fail. When the account lock expires, the correct password signs in. Success before lockout clears the failure counter.
+    MobileSessionTests.SignIn_WhenFailuresTriggerLockout_RequiresLockoutExpiry; SignIn_WhenPasswordIsCorrect_ResetsTheFailureCounter
+M06 [HTTPS + PostgreSQL] Per-account budget applies to normalized email and lets another account on the same IP sign in. Separate cases exhaust the per-IP and global request budgets. Responses include Retry-After where the current limiter provides it.
+    MobileSessionTests.SignIn_UsesIndependentRateBudgetsForUsersBehindOneIp; SignIn_WhenSharedBudgetIsExhausted_RejectsAnotherAccount
+M07 [PostgreSQL] Issuance disabled returns 404, creates no mobile session, and leaves working browser sign-in available.
+    MobileSessionTests.SignIn_WhenMobileIsDisabled_DoesNotIssueCredentials
+M08 [PostgreSQL] A persistence failure before the sign-in transaction commits returns a generic 503 with no credential, cookie, or partial session/token rows. A clean retry succeeds.
+    MobileSessionTests.SignIn_WhenCredentialWriteFails_RollsBackAndAllowsRetry
+M09 [PostgreSQL] First API call accepts access credentials and rejects missing, wrong-purpose, unknown, expired or multiple credentials. Revoking one device leaves another usable.
+    CurrentUserProfileTests.Profile_RequiresAnExistingAccount_AndUpdatesOnlyItsSubmittedFields; MobileSessionTests.Profile_RejectsWrongPurposeAndExpiredCredentials; Revoke_AcceptsTheRotatedPredecessorAndIsIdempotent
+M10 [PostgreSQL] After completed password recovery, the old password fails, the new one succeeds, and old credentials from both channels are rejected. An in-flight sign-in still rejects the old password if the reset commits before sign-in acquires the account lock.
+    PasswordRecoveryTests.MobileRecovery_UsesTheEmailLinkAndRevokesBothChannelsOnExplicitCompletion; MobileSignIn_WhenPasswordResetCommitsBeforeTheAccountLock_RejectsTheOldPassword; MobileSessionTests.Reset_RevokesBothChannelsAtomicallyAndLeavesAnotherAccountActive
+
+BROWSER  GET /connect/authorize, GET/POST /account/login, POST /connect/token
+W01 [PostgreSQL] Without an Identity cookie, an allowed authorization request redirects to the login page. The form issues an antiforgery token. Correct confirmed credentials create a Secure, HttpOnly session cookie with no Expires attribute and resume the local URL. A registered web client receives code and state, exchanges the code with PKCE, and accesses its profile with the bearer token. Reusing that code fails. The browser cookie alone cannot access the bearer-only profile. A regular web client receives no refresh token.
+    BrowserSignInTests.SignIn_WhenCredentialsAreValid_ContinuesThroughRegisteredWebClient
+W02 [HTTPS + PostgreSQL] Missing/empty/non-local return URLs fail on both GET and POST. Missing or blank email and missing or empty password fail. The POST requires matching antiforgery form/cookie values. Failures issue no Identity application cookie.
+    BrowserSignInTests.Login_WhenReturnUrlIsInvalid_RejectsGetAndPost; Login_WhenFormIsIncomplete_RejectsWithoutSigningIn; Login_WhenAntiforgeryProofIsMissingOrInvalid_RejectsWithoutSigningIn
+W03 [PostgreSQL] Wrong password, unknown email, unconfirmed email, locked account, account without a password, and account requiring a second factor return the same credential error and issue no application cookie.
+    BrowserSignInTests.Login_WhenCredentialsCannotSignIn_ReturnsTheSameError
+W04 [PostgreSQL] Repeated bad passwords cause Identity lockout. Correct credentials during the lock fail. After expiration, valid credentials sign in. A success clears accumulated failures.
+    BrowserSignInTests.Login_WhenFailuresTriggerLockout_RequiresLockoutExpiry
+W05 [PostgreSQL] An existing valid browser session can authorize again. A stale stamp clears the cookie and requires sign-in. If the account was locked or unconfirmed after login, authorization denies it.
+    BrowserSignInTests.SignIn_WhenCredentialsAreValid_ContinuesThroughRegisteredWebClient; Authorize_WhenSignedInAccountBecomesIneligible_DoesNotIssueCode; RefreshTokenTests.Authorize_WhenBrowserStampIsStale_ClearsCookieAndRequestsSignIn
+W06 [PostgreSQL] An unregistered redirect, unknown client, missing PKCE challenge, unsupported prompt/max_age, unsupported consent type, and web request for offline_access issue no authorization code.
+    RefreshTokenTests.Authorize_WithUnregisteredRedirect_RejectsWithoutRedirecting; BrowserSignInTests.Authorize_WhenRequestIsUnsupported_DoesNotIssueCode; Authorize_WhenWebClientWithRefreshPermissionRequestsOfflineAccess_RejectsTheRequest
+W07 [PostgreSQL] Missing or wrong PKCE verifier and an account that changes between issuance and exchange receive no tokens. Internal credential-version metadata stays private. The token endpoint rejects the password grant.
+    RefreshTokenTests.Exchange_WhenPkceVerifierIsMissingOrWrong_RejectsTheCode; Exchange_WhenAccountChangesAfterCodeIssuance_RejectsGrant; ExchangeAndRefresh_KeepSecurityStampOutOfAccessAndIdentityTokens; BrowserSignInTests.Token_WhenPasswordGrantIsRequested_RejectsIt
+W08 [PostgreSQL] Completed recovery invalidates the old browser session and rejects the old password. The new password can create a session.
+    PasswordRecoveryTests.Recovery_ChangesPasswordOnce_AndClosesOnlyThatAccountsSessions
+
+W09 [PostgreSQL] A browser account lookup failure produces 500, sends no application cookie or exception details, and the same form can succeed on retry. The browser form has no custom storage-outage response.
+    BrowserSignInTests.Login_WhenAccountLookupFails_IssuesNoCookieAndAllowsRetry
+
+W10 [PostgreSQL] A legacy OpenIddict native client still signs in through the browser and exchanges a code with PKCE. Requesting offline_access yields a refresh token only for an allowed client. Requesting only openid yields no refresh token.
+    RefreshTokenTests.Refresh_RotatesOnce_AndRejectsReplayedOrIneligibleGrants
+
+Operational boundaries from the current code
+- Browser password sign-in uses Identity account lockout. The browser form has no application-level login-IP or global rate limiter configured. Mobile's limiter is per process. Shared ingress behavior is a deployment check.
+- This matrix covers observable sign-in outcomes and security decisions controlled by FanVerse. Full conformance of the OIDC library, real browser redirects and OS integration on devices, distributed rate limits, deployed TLS, and external providers are separate from this local suite.
+
+Verification on November 27, 2026
+- dotnet build FanVerse.slnx -c Release --no-restore: passed with zero warnings and zero errors.
+- dotnet test FanVerse.slnx -c Release --no-build --filter 'FullyQualifiedName~BrowserSignInTests|FullyQualifiedName~MobileSessionTests.SignIn_|FullyQualifiedName~MobileSignIn_WhenPasswordReset|FullyQualifiedName~MobileRecovery_UsesTheEmailLink': 32 passed, 0 failed, 0 skipped.
+- dotnet test FanVerse.slnx -c Release --no-build: 84 passed, 0 failed, 0 skipped. Tests used local Kestrel HTTPS and an isolated PostgreSQL 17 container with throwaway databases.
+- dotnet format whitespace FanVerse.slnx --verify-no-changes --no-restore: passed.
+- git -c core.safecrlf=false diff --check and git -c core.safecrlf=false diff --cached --check: passed. Untracked files touched for this task were checked separately for trailing whitespace.

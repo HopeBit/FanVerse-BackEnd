@@ -1,4 +1,5 @@
-using FanVerse.Api.Controllers;
+using FanVerse.Api.Features.Authentication.Mobile.Sessions;
+using FanVerse.Api.Features.Profiles;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.OpenApi;
 using OpenIddict.Validation.AspNetCore;
@@ -18,7 +19,7 @@ public static class FanVerseOpenApiExtensions
                 {
                     Type = SecuritySchemeType.Http,
                     Scheme = "bearer",
-                    BearerFormat = "JWT"
+                    Description = "FanVerse OpenIddict access token or an enabled first-party mobile access token."
                 };
                 return Task.CompletedTask;
             });
@@ -28,7 +29,9 @@ public static class FanVerseOpenApiExtensions
                 var metadata = context.Description.ActionDescriptor.EndpointMetadata;
                 if (!metadata.OfType<IAllowAnonymous>().Any() &&
                     metadata.OfType<IAuthorizeData>().Any(policy =>
-                        policy.AuthenticationSchemes == OpenIddictValidationAspNetCoreDefaults.AuthenticationScheme))
+                        policy.AuthenticationSchemes == OpenIddictValidationAspNetCoreDefaults.AuthenticationScheme ||
+                        policy.AuthenticationSchemes == MobileSessionAuthentication.SchemeName ||
+                        policy.Policy == MobileSessionAuthentication.ProfilePolicy))
                 {
                     operation.Security ??= [];
                     operation.Security.Add(new OpenApiSecurityRequirement

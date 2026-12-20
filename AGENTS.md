@@ -21,6 +21,12 @@
 - Build/test: `dotnet build FanVerse.slnx` and `dotnet test FanVerse.slnx`. Check the actual `Program.cs` before local Compose startup: the inspected local WIP applies migrations in Development; see `docs/architecture/BASELINE.md`.
 - Explain progress and decisions **in Arabic** to this developer; keep source code, code comments, commands, API names, and Git commit messages **in English** unless a task explicitly asks otherwise.
 
+## Feature folders
+- Put feature-specific files in `Features/<Feature>/` within each project. Use the same feature name in the API, Application, Domain, Infrastructure, and tests wherever that feature has code. Add a subfolder when a use case owns several related files. Keep project-wide composition, configuration, EF migrations, and test fixtures with their respective shared responsibilities.
+- Keep endpoints, transport contracts, and views in API. Keep use-case orchestration and its interfaces in Application, business rules in Domain, and persistence implementations in Infrastructure. Use an aggregate root in Domain when one consistency boundary owns business invariants. Let that entity control mutations of its children.
+- Before creating or moving a file, identify its owning feature and its project's responsibility. Follow the [feature structure and ownership conventions](docs/conventions/CODE.md#feature-structure-and-ownership) and the scoped `AGENTS.md` for that project.
+- Match explicit namespaces to the project and folder path. Review Razor model references, the current EF model snapshot, logger categories, and test names when types move between namespaces.
+
 ## Read selectively (progressive disclosure)
 1. Inspect the task, affected code, nearby tests, and `git status`/diff first.
 2. Search `docs/requirements/TRACEABILITY.md` for relevant FR/NFR/SEC/DEC IDs; read only the matching SRS sections from the searchable text. Check the original PDF if wording, tables, or version conflict matters. Do not load the entire SRS for a small change.

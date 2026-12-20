@@ -1,6 +1,15 @@
 # FanVerse backend
 
-.NET 10 API using ASP.NET Core Identity, OpenIddict, and PostgreSQL. The backend supports email-first registration, browser sign-in, token renewal, app and browser sign-out, and the current account's profile. [API guide](docs/api/sprint-01.md) · [OpenAPI v1](docs/api/auth-v1.openapi.yaml) · [Staging runbook](docs/setup/AUTH_STAGING.md)
+.NET 10 API using ASP.NET Core Identity, OpenIddict, and PostgreSQL. The backend supports email-first registration, password recovery, browser sign-in, token renewal, app and browser sign-out, and the current account's profile. [API guide](docs/api/sprint-01.md) · [OpenAPI v1](docs/api/auth-v1.openapi.yaml) · [Staging runbook](docs/setup/AUTH_STAGING.md)
+
+## Find a feature
+
+| Feature | API | Application and persistence | Tests |
+| --- | --- | --- | --- |
+| Authentication | [Browser, mobile, registration and recovery](src/FanVerse.Api/Features/Authentication) | [Mobile session contracts](src/FanVerse.Application/Features/Authentication/Mobile/Sessions) · [Authentication stores](src/FanVerse.Infrastructure/Features/Authentication) | [Authentication tests](tests/FanVerse.IntegrationTests/Features/Authentication) |
+| Profiles | [Profile endpoints and DTOs](src/FanVerse.Api/Features/Profiles) | [Profile rules and contracts](src/FanVerse.Application/Features/Profiles) · [EF profile store](src/FanVerse.Infrastructure/Features/Profiles) | [Profile tests](tests/FanVerse.IntegrationTests/Features/Profiles) |
+
+Use [the feature ownership conventions](docs/conventions/CODE.md#feature-structure-and-ownership) when adding a slice. The shared [EF context and migrations](src/FanVerse.Infrastructure/Persistence) and [HTTPS test fixtures](tests/FanVerse.IntegrationTests/Fixtures) have their own folders.
 
 ## Run locally with Docker
 

@@ -1,6 +1,7 @@
 # FanVerse test-specific instructions
 
 Apply root `AGENTS.md` first. These rules add test detail only for `tests/`.
+- Under a test project, group feature tests in `Features/<Feature>/` using the production feature name. Put reusable test-host infrastructure in `Fixtures/` and shared schema checks in `Persistence/`.
 - Write meaningful tests that assert externally observable behavior. The current Identity model/migration metadata test does not exercise HTTP or PostgreSQL behavior.
 - Name test cases for the condition and expected result. Keep test cases independent, deterministic, and safe to rerun.
 - Cover happy path, invalid input, missing/invalid authentication, forbidden role/tenant/owner access, edge cases and regressions where relevant.

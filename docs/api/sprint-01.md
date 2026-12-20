@@ -2,11 +2,32 @@
 
 Product routes use a URL version segment. OAuth and OpenID Connect protocol routes use their discovery paths under the configured HTTPS issuer. The OpenIddict issuer metadata is available at `/.well-known/openid-configuration`. Use the [OpenAPI contract](auth-v1.openapi.yaml) for integration and the [staging runbook](../setup/AUTH_STAGING.md) for environment configuration and acceptance.
 
-## Sign-in and token renewal
+## Native Flutter authentication
+
+The official app sends JSON directly to the configured FanVerse HTTPS API. It uses the same Identity account and `/v1/me` profile as browser sign-in. Treat `accessToken` and `refreshToken` as opaque values. Attach only the access token as `Authorization: Bearer …` and only to the configured API origin.
+
+| Route | JSON request | Success |
+| --- | --- | --- |
+| `POST /v1/auth/sessions` | `email`, `password` | `201` with `accessToken`, `refreshToken`, `tokenType`, `accessExpiresIn` in seconds, and UTC `refreshExpiresAt`. |
+| `POST /v1/auth/sessions/refresh` | `refreshToken` | `200` with a replacement pair and the original absolute refresh deadline. |
+| `POST /v1/auth/sessions/revoke` | `refreshToken` | `204` when confirmed, including idempotent calls. The credential can be a consumed predecessor from the same live session. |
+| `POST /v1/auth/sessions/revoke-all` | Current mobile access bearer plus `password` | `204` after revoking web grants and mobile sessions and rotating the Security Stamp. |
+| `POST /v1/auth/registration/request` | `email` | Generic `202`. Show the check-email screen. |
+| `POST /v1/auth/registration/complete` | `proof`, chosen `password` | `204`. Return to native sign-in. |
+| `POST /v1/auth/password-recovery/request` | `email` | Generic `202`. Show the check-email screen. |
+| `POST /v1/auth/password-recovery/complete` | Proof-bound `userId`, `proof`, and `newPassword` | `204`. Clear the old credentials and require fresh native sign-in. |
+
+Access is valid for at most 15 minutes and refresh for 14 days after initial sign-in. Use a single in-flight refresh operation and atomically save its replacement credentials. An expired, revoked or replayed refresh receives `401`. On a lost or ambiguous refresh response, ask the user to sign in again. Keep refresh credentials in OS-backed storage. Stop authenticated work and refresh locally when signing out. If revoke is offline or returns `503`, distinguish local sign-out from unconfirmed server revocation. Erase active credentials and ignore late refresh responses. An explicitly retained revoke-only retry value must be securely bounded and must never resume the session.
+
+Mobile email links open the matching Flutter screen through verified HTTPS link association. A browser or scanner that opens one of those links receives generic instructions. Only the app's explicit completion POST uses the proof. Treat email proofs and token responses as sensitive and exclude them from logs, analytics and crash reports. [Flutter handoff](../../specs/006-flutter-auth/login-profile-handoff.md) · [OpenAPI](auth-v1.openapi.yaml)
+
+## Browser sign-in and token renewal
+
+Registered web clients use the OpenIddict flow below. The official Flutter app uses the native API above. The Development examples use a registered test client that can also exercise OIDC refresh.
 
 Start the authorization request in the system browser using the client's registered callback, a fresh state value, and an S256 code challenge. The browser returns to the callback with a code and the original state after sign-in. The client checks state before exchanging the code and keeps the PKCE verifier until the exchange finishes.
 
-FanVerse's page opens in the operating system's browser session. ASP.NET Core Identity reads the email and password there and issues its browser cookie. Flutter receives the authorization code at its registered callback, exchanges it for tokens, and presents the access token to the API. A system browser session keeps FanVerse's credentials and cookies outside Flutter's UI and follows the native-app OAuth recommendation. [RFC 8252 §§4–6](https://datatracker.ietf.org/doc/html/rfc8252#section-4)
+FanVerse's page opens in the browser session. ASP.NET Core Identity verifies the email and password there and issues the browser cookie. The registered OIDC client receives the code at its callback, exchanges it for tokens, and presents the access token to the API. [RFC 8252 §§4–6](https://datatracker.ietf.org/doc/html/rfc8252#section-4)
 
 ```http
 GET /connect/authorize?client_id=fanverse-local&response_type=code&redirect_uri=http%3A%2F%2F127.0.0.1%3A7777%2Fcallback&scope=openid%20offline_access&state=<state>&code_challenge=<pkce_challenge>&code_challenge_method=S256 HTTP/1.1
@@ -39,7 +60,15 @@ When enabled, the browser login links to `/account/register`. The first form acc
 
 Requests for new and existing email addresses have the same public confirmation. Duplicate account submissions preserve the existing password and roles. Invalid or expired proof returns `400`, the per-IP registration limits can produce `429`, and a detected delivery failure returns a retryable `503`. The production deployment must omit verification links and their query strings from access logs. [Registration configuration and delivery](../setup/AUTH_STAGING.md#environment-configuration)
 
-## Revoke the current app session
+## Recover an account
+
+When recovery is enabled, the sign-in page links to `/account/forgot-password`. A well-formed email submission shows a generic confirmation. Eligible accounts receive a 30-minute link to `/account/reset-password` on the HTTPS issuer. Opening that page leaves the password and sessions unchanged. The user enters and confirms a new password in the browser.
+
+A successful reset invalidates outstanding links and ends the account's existing web grants and mobile sessions. Subsequent web authorization with a stale cookie asks the user to sign in. Existing access and refresh credentials are rejected after the reset commits. An API request that already passed authorization may finish. The official app goes back to native sign-in.
+
+A malformed submission, invalid or expired proof, or failed antiforgery check returns `400`. A per-IP limit returns `429`. If the recovery request queue or password update is temporarily unavailable, the browser can show `503` and let the user retry. If mail does not arrive, request the link again. [Recovery specification](../../specs/005-account-recovery/spec.md) · [Staging configuration](../setup/AUTH_STAGING.md#account-recovery)
+
+## Revoke an OpenIddict grant
 
 A registered client with revocation permission sends a refresh token or an access token issued to that client.
 
@@ -62,9 +91,30 @@ GET /connect/logout?client_id=fanverse-local&post_logout_redirect_uri=http%3A%2F
 Host: localhost:7274
 ```
 
-For sign-out from both the browser and the mobile app, wait for confirmation in the browser, verify state in the callback, and call `POST /connect/revoke` before removing the app's tokens. Refresh the Development client registration to provision the logout permission and loopback callback. Production app callbacks must be registered for their respective clients.
+When an OIDC client needs to close its own grant as well as the browser cookie, verify the logout callback state and call `POST /connect/revoke` with its grant credential. Closing the form before confirmation leaves the browser session active. The official Flutter app uses the mobile revoke endpoint for its own session and can revoke both channels through the account-wide endpoint.
 
-Closing the browser before confirmation leaves app credentials usable. If the user already confirmed and revocation fails, the app cannot infer the grant was revoked. Suggested Flutter behavior is to show a retry state, retain the session credential needed for that retry in secure storage, and prevent automatic refresh during logout. The mobile team and Tech Lead own acceptance of this failure behavior.
+```mermaid
+sequenceDiagram
+    participant Client as Web client
+    participant Browser as Browser
+    participant API as FanVerse
+    Client->>Browser: Open the end-session URL
+    Browser->>API: GET /connect/logout
+    API-->>Browser: Show confirmation
+    alt User confirms
+        Browser->>API: POST the confirmation form
+        API-->>Browser: Clear Identity cookie and return to registered callback
+        Browser-->>Client: Deliver callback state
+        opt Client also ends its API grant
+            Client->>API: POST /connect/revoke with grant credential
+            API-->>Client: Confirm request
+        end
+    else User cancels
+        Browser-->>Client: Browser session remains active
+    end
+```
+
+[Flutter session sequences](../../specs/006-flutter-auth/architecture-review.md#8-sequence-diagrams) · [Logout and refresh verification](../../specs/004-account-lifecycle/verification.md)
 
 ## Version 1 profile
 
@@ -114,3 +164,5 @@ The development OpenAPI document at `/openapi/v1.json` contains both profile ope
 | Revocation returns `500` | The server could not confirm revocation. Surface the retry state. |
 
 The profile operations apply an owner boundary to every signed-in account. A fresh session retains the same internal `userId`. Browser auth routes and discovery are reachable before sign-in. Private profile data requires a FanVerse API Bearer token. [Profile specification](../../specs/002-user-profile/spec.md) · [Verification evidence](../../specs/004-account-lifecycle/verification.md)
+
+The API also registers `OrganizationStaffWebBearer` for staff routes that opt in. It requires an OpenIddict access token. The organization permission handler checks the actor's active role in the organization that owns the resource. The policy is exercised on a test-only route. OpenAPI lists the implemented product routes. [Staff policy and Flutter credentials](../../specs/003-role-authorization/spec.md#staff-and-flutter-credentials)

@@ -1,8 +1,16 @@
-using FanVerse.Api.Authentication;
+using FanVerse.Api.Features.Authentication.Browser.Development;
+using FanVerse.Api.Features.Authentication.Browser.OpenIddict;
+using FanVerse.Api.Features.Authentication.Mobile;
+using FanVerse.Api.Features.Authentication.PasswordRecovery;
+using FanVerse.Api.Features.Authentication.Registration;
+using FanVerse.Api.Features.Organizations.Authorization;
 using FanVerse.Api.OpenApi;
 using FanVerse.Api.Versioning;
-using FanVerse.Application.Profiles;
-using FanVerse.Infrastructure.Identity;
+using FanVerse.Application.Features.Organizations;
+using FanVerse.Application.Features.Profiles;
+using FanVerse.Infrastructure.Features.Authentication.Identity;
+using FanVerse.Infrastructure.Features.Organizations;
+using FanVerse.Infrastructure.Features.Profiles;
 using FanVerse.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -22,6 +30,7 @@ var connectionString = builder.Configuration
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
     options.UseNpgsql(connectionString));
 builder.Services.AddScoped<IUserProfileStore, EfUserProfileStore>();
+builder.Services.AddScoped<IOrganizationMembershipStore, OrganizationMembershipStore>();
 
 builder.Services
     .AddIdentityCore<ApplicationUser>(options =>
@@ -39,7 +48,10 @@ builder.Services
     .AddIdentityCookies();
 
 builder.Services.AddOpenIddictServices(builder.Configuration, builder.Environment);
+builder.Services.AddMobileAuthentication(builder.Configuration);
+builder.Services.AddOrganizationAuthorization();
 builder.Services.AddAccountRegistration(builder.Configuration, builder.Environment);
+builder.Services.AddPasswordRecovery(builder.Configuration);
 
 var app = builder.Build();
 

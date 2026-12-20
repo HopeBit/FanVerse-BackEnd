@@ -1,0 +1,32 @@
+@model string
+@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
+
+<h1>Sign in to FanVerse</h1>
+<p>The FanVerse app can renew your session automatically after you sign in.</p>
+@if (ViewData["LoginError"] is string loginError)
+{
+    <p role="alert">@loginError</p>
+}
+
+<form method="post" action="@Url.Action("Login", "Account")">
+    @Html.AntiForgeryToken()
+    <input type="hidden" name="ReturnUrl" value="@Model" />
+
+    <label for="email">Email</label>
+    <input id="email" name="Email" type="email" autocomplete="username" required />
+
+    <label for="password">Password</label>
+    <input id="password" name="Password" type="password" autocomplete="current-password" required />
+
+    <button type="submit">Sign in</button>
+</form>
+
+@if (Configuration.GetValue<bool>("Auth:PasswordRecovery:Enabled"))
+{
+    <p><a href="@Url.Action("Forgot", "PasswordRecovery")">Forgot password?</a></p>
+}
+
+@if (Configuration.GetValue<bool>("Auth:Registration:Enabled"))
+{
+    <p><a href="@Url.Action("Start", "Registration")">Create account</a></p>
+}
